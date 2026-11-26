@@ -95,12 +95,9 @@ Omarchy-first: a name that is neither wrapped nor denied is mirrored into the ov
 
 Patched copies, each with a `--check` that fails apply if the upstream anchors
 moved: the lock plugin and `omarchy-menu.jsonc` (`overlay-lock.py`,
-Super+Ctrl+U) and the power panel (`overlay-power.py`). The power panel one
-makes "Holding" require a charge limit to exist. UPower reports
-`pending-charge` for any kernel `Not charging`, and an EC that pulses the
-charge reports that at any charge level, so the panel called a filling pack
-held at a limit the machine does not have. A machine with `charge_control_*`
-decides exactly as upstream does.
+Super+Ctrl+U). The power panel is stock. A patch that made "Holding" require
+a kernel charge limit was dropped once HP's firmware limit turned out to be
+real and that patch was hiding it; see `docs/hp-battery.md`.
 
 Agent marks are added, not patched. The AI panel draws a tab's mark from its
 own `assets/<id>.svg` and nowhere else, so a tab a plugin adds would show a

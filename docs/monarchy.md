@@ -84,7 +84,7 @@ Do not add `[omarchy-zfs]` or `[archzfs]`. Do not replace `/etc/pacman.d/mirrorl
 | `/usr/local/share/omarchy` | `OMARCHY_PATH`. What the session reads. |
 | `/etc/omarchy.conf` | `OMARCHY_PATH=/usr/local/share/omarchy` |
 
-`monarchy_link_working_prefix` symlinks `default`, `shell`, `themes`, `migrations`, `config`, `install`, `applications`, `version`, `logo.txt`, `logo.svg`, `icon.txt`, and `icon.png` into the working prefix. `omarchy` (or `omarchy-dev`) ships six of those names and `omarchy-settings-monarchy` the other six, so the set is complete without a clone. `bin/` is not a symlink. Apply then explodes `shell/` and `default/` so lock QML, the power panel, the AI panel's agent marks, `omarchy-menu.jsonc` and `launcher.hides` can be patched copies — a pacman-owned path is not somewhere to write, because the next upgrade would silently revert them.
+`monarchy_link_working_prefix` symlinks `default`, `shell`, `themes`, `migrations`, `config`, `install`, `applications`, `version`, `logo.txt`, `logo.svg`, `icon.txt`, and `icon.png` into the working prefix. `omarchy` (or `omarchy-dev`) ships six of those names and `omarchy-settings-monarchy` the other six, so the set is complete without a clone. `bin/` is not a symlink. Apply then explodes `shell/` and `default/` so lock QML, the AI panel's agent marks, `omarchy-menu.jsonc` and `launcher.hides` can be patched copies — a pacman-owned path is not somewhere to write, because the next upgrade would silently revert them.
 
 env-bootstrap and `envs.lua` both prepend `$OMARCHY_PATH/bin`. That directory is the overlay: a full mirror of the packaged `bin/`, with Monarchy's stubs and wraps over the names we override.
 
@@ -216,8 +216,8 @@ quickshell restarted and the bar redrew, every single update.
 
 The shell fingerprint is measured across both overlay steps rather than inside
 either, because `monarchy_overlay_session_lock` replaces the whole plugins
-tree from the package and `monarchy_overlay_power_panel` then re-applies its
-patch to it. Mid-sequence the tree differs from what was there by
+tree from the package and `monarchy_overlay_agent_marks` then puts its marks
+back. Mid-sequence the tree differs from what was there by
 construction, so neither step can answer the question on its own — which is
 exactly why the restart fired unconditionally.
 
@@ -348,7 +348,6 @@ lib/monarchy/
   migrate.sh             # /usr/local/bin/monarchy-migrate and the migration brick check
   overlay.sh             # rebuild overlay bin, hazard scan, explode-and-patch
   overlay-lock.py        # Super+Ctrl+U hunks; --check fails if upstream drifted
-  overlay-power.py       # power panel: "Holding" needs a charge limit to exist
   switch-user.sh         # /usr/local/bin/monarchy-switch-user
   packages.sh            # filtered install
   pkgbuild.sh            # build+install the two local packages, then omarchy

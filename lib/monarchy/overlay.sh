@@ -311,10 +311,6 @@ monarchy_overlay_lock_py() {
     printf '%s\n' "$monarchy_lib_dir/overlay-lock.py"
 }
 
-monarchy_overlay_power_py() {
-    printf '%s\n' "$monarchy_lib_dir/overlay-power.py"
-}
-
 # Turn a prefix symlink-to-dir into a real directory of child symlinks so a
 # single file can be replaced without writing into a pacman-owned path.
 monarchy_explode_symlink_dir() {
@@ -447,8 +443,8 @@ MONARCHY_SHELL_DIRTY=0
 #
 # No overlay step can answer "did this change anything" on its own:
 # monarchy_overlay_session_lock replaces the whole plugins tree from the
-# package, throwing away the power-panel patch and the agent marks, and the
-# steps after it put them back. Mid-sequence the tree differs from what was
+# package, throwing away the agent marks, and the step after it puts them
+# back. Mid-sequence the tree differs from what was
 # there before by construction, every single time, which is how an apply that
 # changed nothing still restarted the shell. So the set is what gets measured,
 # from outside.
@@ -478,7 +474,6 @@ monarchy_overlay_shell() {
     local before after
     before=$(monarchy_shell_fingerprint)
     monarchy_overlay_session_lock
-    monarchy_overlay_power_panel
     monarchy_overlay_agent_marks
     after=$(monarchy_shell_fingerprint)
     if [ "$before" = "$after" ]; then
@@ -538,57 +533,6 @@ monarchy_restart_shell_on_exit() {
     MONARCHY_DEFER_SHELL_RESTART=0 monarchy_restart_shell || true
 }
 
-# ---- power panel --------------------------------------------------------
-#
-# The panel calls UPower's pending-charge a hold at a charge limit without
-# checking that the machine has one. An EC that pulse-charges reports "Not
-# charging" at any charge level, so the rows read "Charge limit -" and
-# "Battery state: Holding" while the pack is filling. See overlay-power.py.
-
-monarchy_check_power_panel_overlay() {
-    local py dir
-    py=$(monarchy_overlay_power_py)
-    [ -f "$py" ] || monarchy_die "missing $py"
-    dir="$MONARCHY_SRC/shell/plugins/panels/power"
-    [ -f "$dir/Model.js" ] || monarchy_die "omarchy package power panel missing"
-    python3 "$py" check "$dir" || monarchy_die "power panel overlay no longer applies"
-}
-
-# Runs after monarchy_overlay_session_lock, which recopies shell/plugins from
-# the package tree on every apply -- so this patches a fresh copy each time
-# rather than re-patching its own output.
-monarchy_overlay_power_panel() {
-    local py dir tmp name
-    py=$(monarchy_overlay_power_py)
-    dir="$MONARCHY_PATH/shell/plugins/panels/power"
-    [ -d "$dir" ] && [ ! -L "$dir" ] \
-        || monarchy_die "$dir is not a real directory; lock overlay must run first"
-    tmp=$(mktemp -d)
-    for name in Model.js Panel.qml; do
-        # A symlink here would mean writing through into the pacman-owned
-        # tree, which the next upgrade would revert without saying so.
-        [ -f "$dir/$name" ] && [ ! -L "$dir/$name" ] \
-            || monarchy_die "$dir/$name is not a real file"
-        cp -a "$dir/$name" "$tmp/$name"
-    done
-    python3 "$py" apply "$tmp" || {
-        rm -rf "$tmp"
-        monarchy_die "power panel overlay failed"
-    }
-    local changed=0
-    for name in Model.js Panel.qml; do
-        if monarchy_overlay_replace_file "$dir/$name" "$tmp/$name"; then
-            changed=1
-        fi
-    done
-    rmdir "$tmp"
-    if [ "$changed" = 1 ]; then
-        monarchy_trace "overlaid $dir"
-    else
-        monarchy_trace "$dir already current"
-    fi
-}
-
 # ---- agent marks ----------------------------------------------------------
 #
 # The AI panel draws a tab's mark from its own assets/<id>.svg (and an
@@ -614,8 +558,8 @@ monarchy_check_agent_marks() {
     return 0
 }
 
-# Runs after monarchy_overlay_session_lock, for the same reason as the power
-# panel: shell/plugins is a fresh copy each apply.
+# Runs after monarchy_overlay_session_lock, because shell/plugins is a fresh
+# copy each apply.
 monarchy_overlay_agent_marks() {
     local dir mark
     dir="$MONARCHY_PATH/shell/plugins/agents/assets"

@@ -16,8 +16,8 @@ counter's own integral (15.8W) exactly -- so the EC is not lying about the
 instant, but any single sample lands anywhere in 0-44.6W, and the panel
 samples every 5s. UPower turns the "Not charging" half of the cycle into
 state: pending-charge, which the power panel reads as a hold at a charge
-limit; this machine has no charge_control_* at all. That half of the fix is
-lib/monarchy/overlay-power.py.
+limit. The kernel has no charge_control_* here, but the BIOS does hold the
+pack at a limit; see docs/hp-battery.md.
 
 So the rate here is always the charge counter's, averaged over a window that
 spans several pulses, in both directions. An earlier version handed off to

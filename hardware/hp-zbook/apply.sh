@@ -47,11 +47,16 @@ set -e
 #   voltage_now averaged 15.8W against the charge counter's own 15.8W -- but
 #   a single sample lands anywhere in 0-44.6W and the panel samples every 5s.
 #   UPower turns the "Not charging" half into state: pending-charge, which
-#   the power panel reads as a hold at a charge limit. This machine has no
-#   charge_control_* at all, so that row rendered "Charge limit -" and
-#   "Battery state: Holding" while the pack was filling at 27%. The panel
-#   half of that is lib/monarchy/overlay-power.py; the helper half is a rate
-#   and a status averaged over a window that spans several pulses.
+#   the stock power panel reads as a hold at a charge limit, so it can say
+#   "Holding" mid-charge. That is left as stock: the BIOS Battery Health
+#   Manager does hold this pack at a limit, and a patch that hid every hold
+#   hid the real ones too. See docs/hp-battery.md. The helper's part is a
+#   rate and a status averaged over a window that spans several pulses.
+#
+#   The top of the pack reads 0W on battery. With Battery Health Manager on
+#   "Maximize my battery health", the EC pins charge_now at charge_full for
+#   roughly the top fifth of the pack, so there is no counter movement to
+#   take a rate from until it lets go. That is the firmware, not this helper.
 # =========================================================================
 # Lessons learned (dead ends) — DO NOT REDO.
 # (A) TLP. tlp-stat does not create current_now either. tlp-pd Provides

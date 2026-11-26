@@ -188,7 +188,6 @@ monarchy_overlay_check() {
     [ -f "$monarchy_lib_dir/user-setup.sh" ] || monarchy_die "missing user-setup.sh"
     [ -f "$monarchy_lib_dir/stubs/wrap-update.sh" ] || monarchy_die "missing wrap-update.sh"
     monarchy_check_session_lock_overlay
-    monarchy_check_power_panel_overlay
     monarchy_check_agent_marks
     monarchy_check_launcher_unhides
 }
