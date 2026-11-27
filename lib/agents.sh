@@ -27,11 +27,11 @@ agents_materialize_home() {
 agents_restore_skills() {
     local lock=$HOME/.agents/.skill-lock.json
     if [ ! -f "$lock" ]; then
-        monarchy_log "no $lock; skill restore skipped"
+        monarchy_skipped "no $lock; skill restore"
         return 0
     fi
     if ! command -v npx >/dev/null 2>&1; then
-        monarchy_warn "npx not found; skill restore skipped (install node, re-run)"
+        monarchy_skipped "npx not found; skill restore (install node, re-run)"
         return 0
     fi
 

@@ -60,6 +60,7 @@ fi
 
 MONARCHY_UI_CHANGED=()
 MONARCHY_UI_LEFT=()
+MONARCHY_UI_SKIPPED=()
 MONARCHY_UI_WARNED=()
 MONARCHY_UI_FAILED=()
 MONARCHY_UI_STARTED=${MONARCHY_UI_STARTED:-$SECONDS}
@@ -196,9 +197,16 @@ monarchy_warn() {
     monarchy_log "warning: $*"
 }
 
+# A leaf this run did not do. Later steps do not use it, so the run goes on.
+# A step that something later needs is a warning or a stop, not a skip.
+monarchy_skipped() {
+    monarchy_log "skipped: $*"
+}
+
 monarchy_ui_note_warning() {
     case "$1" in
         error:*) MONARCHY_UI_FAILED+=("${1#error: }") ;;
+        skipped:*) MONARCHY_UI_SKIPPED+=("${1#skipped: }") ;;
         *) MONARCHY_UI_WARNED+=("${1#warning: }") ;;
     esac
 }
@@ -238,18 +246,25 @@ monarchy_summary_body() {
     local elapsed=$((SECONDS - MONARCHY_UI_STARTED))
     if [ "${#MONARCHY_UI_CHANGED[@]}" -eq 0 ] \
         && [ "${#MONARCHY_UI_LEFT[@]}" -eq 0 ] \
+        && [ "${#MONARCHY_UI_SKIPPED[@]}" -eq 0 ] \
         && [ "${#MONARCHY_UI_WARNED[@]}" -eq 0 ] \
         && [ "${#MONARCHY_UI_FAILED[@]}" -eq 0 ]; then
         printf '\n  Nothing changed.\n'
     fi
     monarchy_ui_list "$MONARCHY_UI_GREEN" Changed "${MONARCHY_UI_CHANGED[@]}"
     monarchy_ui_list "$MONARCHY_UI_BOLD" "Left alone" "${MONARCHY_UI_LEFT[@]}"
+    monarchy_ui_list "$MONARCHY_UI_DIM" Skipped "${MONARCHY_UI_SKIPPED[@]}"
     monarchy_ui_list "$MONARCHY_UI_YELLOW" Warnings "${MONARCHY_UI_WARNED[@]}"
     monarchy_ui_list "$MONARCHY_UI_RED" Stopped "${MONARCHY_UI_FAILED[@]}"
 
     if [ "${#MONARCHY_UI_LEFT[@]}" -gt 0 ]; then
         printf '\n  %sLeft alone is not a failure: monarchy seeds, it does not\n' "$MONARCHY_UI_DIM"
         printf '  switch anything back on that was switched off here.%s\n' "$MONARCHY_UI_OFF"
+    fi
+
+    if [ "${#MONARCHY_UI_SKIPPED[@]}" -gt 0 ]; then
+        printf '\n  %sSkipped is a leaf: later steps do not use it.%s\n' \
+            "$MONARCHY_UI_DIM" "$MONARCHY_UI_OFF"
     fi
 
     if [ "${#MONARCHY_UI_FAILED[@]}" -gt 0 ]; then

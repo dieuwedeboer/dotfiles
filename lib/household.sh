@@ -166,11 +166,24 @@ household_services() {
 household_firewall() {
     monarchy_step "firewall"
     if ! command -v ufw >/dev/null 2>&1; then
-        monarchy_log "ufw not installed; skipped"
+        monarchy_skipped "ufw not installed; firewall rules"
         return 0
     fi
     # shellcheck source=ufw.sh
     source "$LIB_DIR/ufw.sh"
+    local rc=0 detail=""
+    detail=$(ufw_iptables_ready) || rc=$?
+    case "$rc" in
+        0) ;;
+        1)
+            monarchy_skipped "iptables cannot start (nf_tables unavailable on the running kernel); firewall rules not written"
+            return 0
+            ;;
+        *)
+            monarchy_skipped "iptables -V failed${detail:+: $detail}; firewall rules not written"
+            return 0
+            ;;
+    esac
     ufw_apply_rules
     monarchy_log "rules written; enable/disable left alone, it persists"
 }
@@ -207,7 +220,15 @@ household_refresh() {
     agents_install_tools
 
     monarchy_step "rEFInd theme and memtest"
-    "$LIB_DIR/refind.sh"
+    # refind.sh is a subprocess, so its ledger does not reach this summary.
+    # Exit 2 is "nothing to theme"; any other failure is still a leaf.
+    local rc=0
+    "$LIB_DIR/refind.sh" || rc=$?
+    case "$rc" in
+        0) ;;
+        2) monarchy_skipped "no rEFInd at /boot/efi/EFI/refind; theme and memtest" ;;
+        *) monarchy_skipped "rEFInd theme and memtest" ;;
+    esac
 
     household_services
     household_firewall

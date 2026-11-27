@@ -66,8 +66,8 @@ refind_install_memtest() {
 }
 
 if [ ! -d "$REFIND_EFI_DIR" ]; then
-    monarchy_log "no rEFInd at $REFIND_EFI_DIR; theme setup skipped"
-    exit 0
+    # Exit 2 so the parent can record the skip. This process has its own ledger.
+    exit 2
 fi
 
 refind_install_theme

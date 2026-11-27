@@ -42,25 +42,26 @@ MONARCHY_MKINITCPIO_CONF="${MONARCHY_MKINITCPIO_CONF:-/etc/mkinitcpio.conf}"
 # A screenful of ISO-8601 in front of every sentence is what made the three
 # voices unreadable, and the file is where you go when you need the clock.
 #
-# A line that starts `warning:` or `error:` also lands in the ledger, so the
-# call sites that already wrote those prefixes get a summary entry without any
-# of them having to call a second function. The error case matters most: a run
-# that monarchy_die kills still fires the summary trap, and a summary that
-# said "Nothing changed." directly under a fatal error would be the same
-# silence this exists to remove.
+# A line that starts `warning:`, `skipped:` or `error:` also lands in the
+# ledger, so the call sites that already wrote those prefixes get a summary
+# entry without any of them having to call a second function. The error case
+# matters most: a run that monarchy_die kills still fires the summary trap,
+# and a summary that said "Nothing changed." directly under a fatal error
+# would be the same silence this exists to remove. `skipped:` is only for a
+# leaf: later steps do not use it, so the run goes on.
 #
 # monarchy_trace is the same line without the terminal copy. See below.
 # $1 is 1 for a line that belongs in the durable record but not on a quiet
 # terminal. Everything else is shared: the timestamp is for the file, the
-# journald fallback is for when the file cannot be written, and a `warning:`
-# or `error:` prefix feeds the summary ledger either way.
+# journald fallback is for when the file cannot be written, and a `warning:`,
+# `skipped:` or `error:` prefix feeds the summary ledger either way.
 monarchy_log_line() {
     local quiet=$1
     shift
     local line
     line="$(date -Iseconds) $*"
     case "$*" in
-        warning:*|error:*) monarchy_ui_note_warning "$*" ;;
+        warning:*|skipped:*|error:*) monarchy_ui_note_warning "$*" ;;
     esac
     if [ "${VERBOSE:-0}" = 1 ]; then
         echo "$line"

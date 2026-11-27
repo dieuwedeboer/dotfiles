@@ -77,7 +77,9 @@ letting a missing package tree turn a check into a no-op.
   advisory: a finding at any level fails the suite. Install it; a skipped lint
   arm reads as a pass, which is how four real findings sat unnoticed.
 - One voice for output. `monarchy_step`, `monarchy_log`, `monarchy_changed`,
-  `monarchy_left_alone`, `monarchy_warn` — never a bare `echo` for progress.
+  `monarchy_left_alone`, `monarchy_skipped`, `monarchy_warn` — never a bare
+  `echo` for progress. `monarchy_skipped` is only for a leaf: later steps do
+  not use it.
 - Comments explain **why**, especially why an obvious simpler thing is wrong.
   A comment restating the line below it is noise.
 

@@ -38,8 +38,8 @@ games_ensure_dataset() {
     dataset=$(games_dataset)
     pool=${dataset%%/*}
     if ! command -v zfs >/dev/null 2>&1 || ! zfs list -H -o name "$pool" >/dev/null 2>&1; then
-        monarchy_log "no pool $pool; shared game library skipped"
-        return 1
+        monarchy_skipped "no pool $pool; shared game library"
+        return 2
     fi
     if ! zfs list -H -o name "$dataset" >/dev/null 2>&1; then
         monarchy_sudo zfs create \
@@ -136,16 +136,42 @@ WantedBy=local-fs.target
 EOF
 }
 
+# systemd refuses a Where= that contains a symlink ("Mount path … is not
+# canonical"). Following the link and mounting the target would hide an
+# existing library under an empty /games tree. Same decision as a directory
+# that already holds files: skip the mount, and leave the link for the player
+# to retire after they have moved the files.
+games_path_has_symlink() {
+    local path=$1
+    # Homes are mode 700. A walk as the king cannot see another player's
+    # symlink, systemd then refuses the mount, and that refusal used to stop
+    # the install before Monarchy apply.
+    # $1 and $path are for the root shell. They must not expand here.
+    # shellcheck disable=SC2016
+    monarchy_sudo bash -c '
+        path=$1
+        while [ "$path" != / ] && [ -n "$path" ]; do
+            [ -L "$path" ] && exit 0
+            path=$(dirname "$path")
+        done
+        exit 1
+    ' _ "$path"
+}
+
 # One bind mount of what over where, added to games_wanted. A bind mount, not
 # a symlink: Steam and its runtime container see an ordinary directory. A
 # where that already holds files is never mounted over, because the hidden
 # files would still take their space in /home.
 games_ensure_mount() {
     local user=$1 description=$2 what=$3 where=$4 unit
+    if games_path_has_symlink "$where"; then
+        monarchy_skipped "$where contains a symlink; not mounted. Move its contents into $what, replace the symlink with a directory, then re-run (README: Shared game library)"
+        return 0
+    fi
     unit=$(systemd-escape --path --suffix=mount "$where")
     if ! monarchy_sudo mountpoint -q "$where" \
         && [ -n "$(monarchy_sudo find "$where" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]; then
-        monarchy_warn "$where is not empty; move its contents into $what with Steam closed, then rerun (README: Shared game library)"
+        monarchy_skipped "$where is not empty; not mounted. Move its contents into $what with Steam closed, then re-run (README: Shared game library)"
         return 0
     fi
     games_wanted+=("$unit")
@@ -168,7 +194,7 @@ games_ensure_mounts() {
     for user in "$@"; do
         home=$(getent passwd "$user" | cut -d: -f6)
         if [ ! -d "$home" ]; then
-            monarchy_warn "$user has no home directory; no shared Steam games for them"
+            monarchy_skipped "$user has no home directory; no shared Steam games for them"
             continue
         fi
         steamapps=$home/.local/share/Steam/steamapps
@@ -192,23 +218,45 @@ games_ensure_mounts() {
         monarchy_sudo systemctl disable --now "$unit" 2>/dev/null || true
         monarchy_sudo rm -f "$path"
         games_reload=1
-        monarchy_changed "removed $unit: no longer a player's library"
+        monarchy_changed "removed $unit"
     done
 
     [ "$games_reload" = 0 ] || monarchy_sudo systemctl daemon-reload
     for unit in "${games_wanted[@]}"; do
         systemctl is-enabled -q "$unit" 2>/dev/null && systemctl is-active -q "$unit" && continue
-        monarchy_sudo systemctl enable --now "$unit"
+        # A mount that cannot start must not take the wants symlink with it.
+        # local-fs.target would retry it on every boot.
+        if ! monarchy_sudo systemctl enable --now "$unit"; then
+            monarchy_sudo systemctl disable --now "$unit" 2>/dev/null || true
+            monarchy_skipped "could not mount $unit"
+            continue
+        fi
         monarchy_changed "mounted $unit"
     done
 }
 
-games_apply() {
-    monarchy_step "shared game library"
-    games_ensure_dataset || return 0
+games_apply_work() {
+    # 2 is "no pool", and that path has already recorded its skip. Any other
+    # non-zero is a real failure the caller turns into one skip line.
+    local rc=0
+    games_ensure_dataset || rc=$?
+    [ "$rc" -ne 2 ] || return 0
+    [ "$rc" -eq 0 ] || return "$rc"
     games_ensure_layout
     local -a players
     mapfile -t players < <(games_players)
     games_ensure_group "${players[@]}"
     games_ensure_mounts "${players[@]}"
+}
+
+# Nothing later in the run reads /games. An odd layout or a mount that
+# fails is a skip, not a stopped install.
+games_apply() {
+    monarchy_step "shared game library"
+    local before=${#MONARCHY_UI_SKIPPED[@]} rc=0
+    games_apply_work || rc=$?
+    if [ "$rc" -ne 0 ] && [ "${#MONARCHY_UI_SKIPPED[@]}" -eq "$before" ]; then
+        monarchy_skipped "shared game library; later steps do not use it"
+    fi
+    return 0
 }
