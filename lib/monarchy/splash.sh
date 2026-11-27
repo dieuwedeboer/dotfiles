@@ -139,7 +139,7 @@ monarchy_splash_install_theme() {
 # The limine-mkinitcpio command on this host is monarchy's bin.alias shim,
 # which runs mkinitcpio -P. The real hook package is what must not be here.
 monarchy_splash_rebuild() {
-    if monarchy_pkg_installed limine-mkinitcpio-hook; then
+    if monarchy_pkg_exactly limine-mkinitcpio-hook; then
         monarchy_die "limine-mkinitcpio-hook is installed; refusing to rebuild initramfs via Limine"
     fi
     monarchy_log "mkinitcpio -P"
