@@ -381,6 +381,37 @@ monarchy_assert_denied_migrations_marked() {
     return 0
 }
 
+# An account Omarchy creates starts from /etc/skel, which pre-marks every
+# migration the package ships, so omarchy-migrate only ever offers ones that
+# arrive later. An account that existed before Omarchy was installed never got
+# that, and omarchy-migrate replays the whole history against it: Omarchy 3
+# config moves, the Snapper normaliser, every package swap since. Give such an
+# account the same starting point skel gives a new one. Markers that only
+# monarchy_mark_denied_migrations wrote do not count as history.
+monarchy_baseline_migrations() {
+    local dir="$HOME/.local/state/omarchy/migrations"
+    local src="$MONARCHY_SRC/migrations"
+    local f name denied count=0
+    [ -d "$src" ] || return 0
+    for f in "$dir"/*; do
+        [ -e "$f" ] || continue
+        name=$(basename "$f")
+        for denied in "${MONARCHY_MIGRATE_DENY[@]}"; do
+            [ "$name" = "$denied" ] && continue 2
+        done
+        return 0
+    done
+    mkdir -p "$dir"
+    for f in "$src"/*.sh; do
+        [ -e "$f" ] || continue
+        name=$(basename "$f")
+        [ -e "$dir/$name" ] && continue
+        : >"$dir/$name"
+        count=$((count + 1))
+    done
+    monarchy_changed "marked $count Omarchy migrations complete for $USER (no migration history, as skel does for a new account)"
+}
+
 # Omarchy sets up Superwhisper, its default dictation backend, in first-run,
 # which apply marks done without running. Its own script does nothing unless
 # the package is installed and the account's default is superwhisper, so an
@@ -508,6 +539,7 @@ monarchy_setup_user() {
     monarchy_run_install_script "$MONARCHY_SRC/install/user/first-run/gtk-primary-paste.sh"
     monarchy_user_superwhisper
     monarchy_enable_user_units
+    monarchy_baseline_migrations
     monarchy_mark_denied_migrations
     monarchy_mark_first_run_done
     monarchy_keep_family_mime

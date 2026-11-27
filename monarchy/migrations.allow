@@ -104,3 +104,54 @@
 1794988405.sh
 1795093910.sh
 1795181196.sh
+
+# Drops vconsole.conf from the initramfs only for a non-Latin XKBLAYOUT, then
+# rebuilds. This host sets KEYMAP=en and no XKBLAYOUT, so the condition is
+# false. Were it to rebuild, limine-mkinitcpio is the mkinitcpio -P alias.
+1784476564.sh
+
+# Replaces quickshell with quickshell-git in one transaction. Not boot, pool,
+# or greeter. 1787399318.sh puts the packaged build back once that package is
+# what is installed.
+1784672586.sh
+
+# Inserts a lid gate before pam_fprintd in sudo and polkit-1, and only when
+# pam_fprintd is already there. This host has neither.
+1784818437.sh
+
+# Rewrites apple-bce to t2bce only when /etc/mkinitcpio.conf.d/apple-t2.conf
+# exists. This host has no T2 drop-in, so limine-update is not reached.
+1785273276.sh
+
+# Renames the model-usage widget in ~/.config/omarchy/shell.json when that
+# file exists, then calls omarchy-agent-usage-update. The call is wrapped and
+# the failure is ignored. The config is absent here.
+1786099804.sh
+
+# Rebuilds the initramfs to drop nouveau firmware. Exits unless limine-mkinitcpio,
+# omarchy_hooks.conf and nvidia.conf are all present. This host is AMD and has
+# no nvidia.conf.
+1786605598.sh
+
+# Installs mise-bin from [omarchy] in place of Arch's mise, one transaction.
+# mise is how the king's dotfiles are applied. Not boot or pool.
+1786952219.sh
+
+# Returns to the packaged quickshell when quickshell-git is what is installed.
+# No-op otherwise. Not boot, pool, or greeter.
+1787399318.sh
+
+# Deletes `SigLevel = Optional TrustAll` under [omarchy], after the packaging
+# key is present. This host's block is already Required DatabaseOptional, so
+# the edit does not match.
+1787589206.sh
+
+# Removes three retired installer artifacts, and only when the file is
+# byte-for-pattern the one that installer wrote: sudoers.d/first-run,
+# sudoers.d/tsui, and a plymouth unit whose ExecStop runs from a home
+# directory. Anything an administrator wrote is left in place.
+1788025225.sh
+
+# Repoints [omarchy] from edge to rc only when the rc mirrorlist and the edge
+# Server line are both still the shipped pair. This host tracks stable.
+1788112314.sh
