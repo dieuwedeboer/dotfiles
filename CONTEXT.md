@@ -41,6 +41,7 @@ the defaults; absence is a valid state, not an error.
 Which desktop an account gets at the greeter. Separate from role, because it is
 a preference rather than a policy.
 
-The default is Omarchy. Queen and kid are overridden to Plasma. King and serf
-take the default. Long term the Plasma overrides are expected to disappear, but
-that is measured in years, not releases.
+Every account gets Omarchy, whatever its role, at every login. Plasma is
+deprecated: it stays installed and can be picked at the greeter for now, and a
+later update removes it. Decided 28 November 2026; until then queen and kid
+were overridden to Plasma.

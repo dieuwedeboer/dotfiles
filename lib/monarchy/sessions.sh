@@ -67,18 +67,14 @@ monarchy_install_omarchy_session() {
     rm -f "$tmp"
 
     [ -f /usr/share/wayland-sessions/plasma.desktop ] || \
-        monarchy_log "warning: plasma.desktop missing; family Plasma session may not appear"
+        monarchy_log "warning: plasma.desktop missing; Plasma cannot be chosen at the greeter"
 
-    # Roles come from /etc/monarchy/users.conf; no usernames live in this repo.
-    local u r
-    while read -r u r; do
-        monarchy_accountsservice_session "$u" "$(monarchy_role_session "$r")"
-    done < <(monarchy_users)
-    # An account absent from users.conf is a serf and takes the default.
-    if [ "$USER" != root ]; then
-        monarchy_accountsservice_session "$USER" \
-            "$(monarchy_role_session "$(monarchy_user_role "$USER")")"
-    fi
+    # Omarchy is every account's session, whatever its role. Plasma stays
+    # installed and can be picked at the greeter until it is removed.
+    local u
+    while read -r u; do
+        monarchy_accountsservice_session "$u" omarchy.desktop
+    done < <(getent passwd | awk -F: '$3>=1000 && $3<65534 {print $1}')
 
     monarchy_hide_stock_hyprland_sessions
     monarchy_skip_autologin

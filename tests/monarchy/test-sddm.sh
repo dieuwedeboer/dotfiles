@@ -1,13 +1,9 @@
 #!/usr/bin/env bash
-# The two ways the greeter strands someone. No sudo, no systemctl.
+# The way the greeter strands someone. No sudo, no systemctl.
 #
-# 1. A stock Hyprland session marked Hidden=true instead of NoDisplay=true.
-#    `uwsm start … hyprland.desktop` refuses a Hidden entry, so the session
-#    the greeter launches exits immediately and there is no way forward.
-# 2. A username that reaches the generated QML unquotable. The SDDM theme
-#    reads no files at runtime, so the Plasma list is written into Main.qml
-#    at apply time; a name carrying a quote is a syntax error in the theme,
-#    and a greeter whose theme will not parse cannot be logged in on.
+# A stock Hyprland session marked Hidden=true instead of NoDisplay=true.
+# `uwsm start … hyprland.desktop` refuses a Hidden entry, so the session the
+# greeter launches exits immediately and there is no way forward.
 #
 # Everything else about the greeter -- which drop-in wins, what colour the
 # background is, whose logo is on it -- is cosmetic. A breeze greeter is ugly
@@ -91,54 +87,5 @@ if ( monarchy_hide_stock_hyprland_sessions ) 2>/dev/null; then
     fail "hiding accepted a Hidden=true hyprland.desktop"
 fi
 unset MONARCHY_WAYLAND_SESSIONS_DIR
-
-# --- the generated Plasma list -------------------------------------------
-
-gen=$tmp/gen
-mkdir -p "$gen"
-cp "$MISC/sddm/Main.qml" "$gen/Main.qml"
-default_line=$(grep -E '^[[:space:]]*property var plasmaUsers:' "$gen/Main.qml")
-[ "$default_line" = '  property var plasmaUsers: []' ] \
-    || fail "the repo copy of Main.qml must ship an empty list, has: $default_line"
-
-cat >"$gen/users.conf" <<'CONF'
-# comment
-someking   king
-somequeen  queen
-somekid    kid
-nosuchuser kid
-CONF
-(
-    # shellcheck disable=SC2034  # read by monarchy_users
-    MONARCHY_USERS_CONF="$gen/users.conf"
-    # Only accounts that exist on the box may reach the list. someking exists
-    # too, so the result tests the role filter and not just this stub.
-    # shellcheck disable=SC2329
-    getent() { case "$2" in someking|somequeen|somekid) return 0 ;; *) return 1 ;; esac; }
-    # shellcheck disable=SC2329
-    monarchy_sudo() { "$@"; }
-    monarchy_sddm_write_plasma_users "$gen/Main.qml" >/dev/null
-)
-line=$(grep -E '^[[:space:]]*property var plasmaUsers:' "$gen/Main.qml")
-[ "$line" = '  property var plasmaUsers: ["somekid", "somequeen"]' ] \
-    || fail "generated plasma list is: $line"
-
-# users.conf is hand-edited and unvalidated. A name carrying a quote would
-# close the QML string and break the theme, so the file must come back
-# untouched rather than half-written.
-printf '%s queen\n' 'bad"name' >"$gen/hostile.conf"
-cp "$MISC/sddm/Main.qml" "$gen/Hostile.qml"
-(
-    # shellcheck disable=SC2034
-    MONARCHY_USERS_CONF="$gen/hostile.conf"
-    # shellcheck disable=SC2329
-    getent() { return 0; }
-    # shellcheck disable=SC2329
-    monarchy_sudo() { "$@"; }
-    monarchy_sddm_write_plasma_users "$gen/Hostile.qml" >/dev/null 2>&1 || true
-)
-cmp -s "$gen/Hostile.qml" "$MISC/sddm/Main.qml" \
-    || fail "a username containing a quote changed the generated QML:
-$(grep -E '^[[:space:]]*property var plasmaUsers:' "$gen/Hostile.qml")"
 
 echo "sddm tests passed"

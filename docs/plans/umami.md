@@ -71,7 +71,7 @@ Both refuse to put third-party plugins in the root-owned tree, for the same reas
 
 umami has two strengths for anything it sets. A **default** is applied once per user, tracked per entry in `~/.local/state/umami/defaults.json`, and re-applied only when the flavor changes that value; this is our seed ledger and ADR 0002 under another name. A **lock** comes back every login: `locked = true` Hyprland settings and binds go in `flavor-locked.lua`, loaded at the end of `toggles.lua`, which `hyprland.lua` requires *after* the user's own files, so the flavor wins. `shell.plugins.remove` takes a widget out of the tree so there is nothing to enable.
 
-That is the shape `CONTEXT.md` reserves for the **kid** role ("future restrictions hang off this role"). umami's locks are machine-wide; ours would need to be per role. Kid currently defaults to Plasma, so there is no demand yet.
+That is the shape `CONTEXT.md` reserves for the **kid** role ("future restrictions hang off this role"). umami's locks are machine-wide; ours would need to be per role. Kid defaulted to Plasma until 28 November 2026, so there has been no demand yet.
 
 ### Reporting
 

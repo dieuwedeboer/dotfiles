@@ -413,12 +413,11 @@ usernames are personal information and this repo is public. The repo ships
 An account absent from the file is a serf. That is a valid state, not an error,
 and nothing is done to serfs beyond the defaults.
 
-Session follows from role: the default is Omarchy, and queen and kid are
-overridden to Plasma. `monarchy_install_omarchy_session` writes AccountsService
-`Session=` from the file, and `monarchy_sddm_write_plasma_users` generates the
-greeter's list into the deployed `Main.qml` at apply time. The greeter does not
-read the file: this SDDM theme reads nothing at runtime, and the login path is
-not where to add that. The repo's `Main.qml` ships an empty list.
+Session does not follow from role. Every account gets Omarchy:
+`monarchy_install_omarchy_session` writes AccountsService `Session=omarchy.desktop`
+for every account from UID 1000, and the greeter picks Omarchy whenever a user
+is selected. Plasma is deprecated. It stays installed and in the greeter's
+session list until a later update removes it.
 
 `tests/monarchy/test-no-names.sh` reads the usernames out of `users.conf` and
 fails if any appears under `lib/`, `monarchy/`, `docs/` or `tests/`. The test
@@ -525,7 +524,7 @@ Marking is per user, like the rest of the `user` unit. New accounts are covered 
 
 SDDM runs the Omarchy theme with a Monarchy overlay. plasma-login-manager cannot load that QML, so it is removed. Two display managers on one seat is a brick.
 
-Stock Omarchy `Main.qml` is a last-user password box that auto-picks the first `uwsm` session. That logs one household member into another's account. `monarchy/sddm/Main.qml` keeps the logo/lock/entry and `#1a1b26` / `#ffffff` tokens, and adds Tab (users) and Up/Down (sessions). Queen and kid accounts default to Plasma. Everyone else defaults to Omarchy.
+Stock Omarchy `Main.qml` is a last-user password box that auto-picks the first `uwsm` session. That logs one household member into another's account. `monarchy/sddm/Main.qml` keeps the logo/lock/entry and `#1a1b26` / `#ffffff` tokens, and adds Tab (users) and Up/Down (sessions). Every account defaults to Omarchy; Plasma is still in the session list until it is removed.
 
 Do not write `/var/lib/sddm/state.conf`. Do not enable Autologin. SDDM's `RememberLastSession` is one slot for the whole machine, not per user. The overlay's static defaults are the picker.
 

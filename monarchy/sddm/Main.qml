@@ -105,18 +105,11 @@ Rectangle {
     return sessionBlob(i).indexOf("omarchy") !== -1
   }
 
-  function isPlasmaSession(i) {
-    var blob = sessionBlob(i)
-    return blob.indexOf("plasma") !== -1 && blob.indexOf("omarchy") === -1
-  }
-
   function findSession(kind) {
     var n = sessionModel.rowCount()
     var i
     for (i = 0; i < n; i++) {
       if (kind === "omarchy" && isOmarchySession(i))
-        return i
-      if (kind === "plasma" && isPlasmaSession(i))
         return i
     }
     return Math.max(0, sessionModel.lastIndex)
@@ -130,21 +123,8 @@ Rectangle {
     return base === "hyprland.desktop" || base === "hyprland-uwsm.desktop"
   }
 
-  // Generated at apply time from /etc/monarchy/users.conf. The repo never
-  // holds a username. Empty here means every account takes the default
-  // session, which is Omarchy.
-  property var plasmaUsers: []
-
-  function prefersPlasma(user) {
-    for (var i = 0; i < plasmaUsers.length; i++) {
-      if (plasmaUsers[i] === user)
-        return true
-    }
-    return false
-  }
-
   function defaultSessionFor(user) {
-    return findSession(prefersPlasma(user) ? "plasma" : "omarchy")
+    return findSession("omarchy")
   }
 
   function indexOfUser(name) {

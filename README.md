@@ -145,7 +145,7 @@ The install script will:
 - Optionally configure rEFInd with a custom theme (glow) if no custom theme is present
 - Quiet the ZFSBootMenu and host kernel command lines (`docs/boot-flow.md`)
 - Apply hardware quirks when DMI or a device node matches
-- Install Monarchy (Omarchy Quattro as a second session. Family default stays Plasma)
+- Install Monarchy (Omarchy is every account's session. Plasma can still be picked at the greeter until it is removed)
 
 `./install.sh --check` is a Monarchy dry-run. After the first install, `./install.sh` and `monarchy-update` are the same command: they relink the dotfiles, then the overlay. Operator notes and rollback are in `docs/monarchy-install.md`.
 

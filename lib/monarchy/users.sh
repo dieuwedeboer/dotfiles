@@ -9,10 +9,6 @@
 MONARCHY_USERS_CONF="${MONARCHY_USERS_CONF:-/etc/monarchy/users.conf}"
 MONARCHY_ROLES="king queen kid serf"
 
-# Roles that get Plasma at the greeter. Everyone else takes the default,
-# which is Omarchy. See "Session preference" in CONTEXT.md.
-MONARCHY_PLASMA_ROLES="queen kid"
-
 monarchy_valid_role() {
     case " $MONARCHY_ROLES " in
         *" $1 "*) return 0 ;;
@@ -53,43 +49,17 @@ monarchy_user_role() {
     printf 'serf\n'
 }
 
-monarchy_role_session() {
-    case " $MONARCHY_PLASMA_ROLES " in
-        *" $1 "*) printf 'plasma.desktop\n' ;;
-        *) printf 'omarchy.desktop\n' ;;
-    esac
-}
-
-# Accounts the greeter should default to Plasma, one per line, sorted.
-# Only accounts that exist on this box: a stale row must not appear in the
-# greeter's list.
-monarchy_plasma_users() {
-    local user role
-    while read -r user role; do
-        [ "$(monarchy_role_session "$role")" = plasma.desktop ] || continue
-        getent passwd "$user" >/dev/null 2>&1 || continue
-        # This name is interpolated into Main.qml. A quote or a backslash
-        # would produce a greeter that cannot parse, which is a brick.
-        case "$user" in
-            *[\"\\]*)
-                monarchy_log "warning: refusing account name with a quote or backslash; it cannot go in the greeter list" >&2
-                continue
-                ;;
-        esac
-        printf '%s\n' "$user"
-    done < <(monarchy_users) | sort -u
-}
-
-# Roles decide the greeter default, so an empty users.conf quietly gives every
-# account Omarchy. With a terminal, ask now. Without one, say so and carry on:
-# an absent file means every account is a serf, which is a valid state.
+# Roles decide who plays games and who may change what, so an empty users.conf
+# quietly makes every account a serf. With a terminal, ask now. Without one,
+# say so and carry on: an absent file means every account is a serf, which is
+# a valid state.
 monarchy_ensure_users_conf() {
     local setup
     [ ! -f "$MONARCHY_USERS_CONF" ] || return 0
     setup=/usr/local/bin/monarchy-user-setup
     [ -x "$setup" ] || setup="$monarchy_lib_dir/user-setup.sh"
     if ! monarchy_can_prompt || [ ! -f "$setup" ]; then
-        monarchy_log "warning: no $MONARCHY_USERS_CONF; every account is a serf and defaults to Omarchy. Run monarchy-user-setup"
+        monarchy_log "warning: no $MONARCHY_USERS_CONF; every account is a serf. Run monarchy-user-setup"
         return 0
     fi
     monarchy_log "no $MONARCHY_USERS_CONF; asking for roles"
