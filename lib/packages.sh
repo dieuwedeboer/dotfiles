@@ -132,15 +132,51 @@ RETIRED_PACMAN=(
 # forty times over meant forty dependency resolutions, forty download batches
 # and forty screens of pacman output for a step that is usually a no-op. The
 # absent set is worked out first and handed over in a single call.
+
+# True when the sync DB currently has this package. A name that exists only
+# in [omarchy] is invisible on a first conversion: that repo is added later.
+packages_in_sync_db() {
+    pacman -Si "$1" &>/dev/null
+}
+
 packages_install() {
     local pkg installed
-    local -a missing=()
+    local -a missing=() unseen=()
 
     monarchy_step "pacman packages"
     for pkg in "${PACMAN_PACKAGES[@]}"; do
-        pacman -Q "$pkg" &> /dev/null || missing+=("$pkg")
+        pacman -Q "$pkg" &>/dev/null && continue
+        if packages_in_sync_db "$pkg"; then
+            missing+=("$pkg")
+        else
+            unseen+=("$pkg")
+        fi
     done
+    # One unknown name fails the whole transaction, which is how a converting
+    # box stops here on strata, linux-omarchy and linux-omarchy-headers.
+    # Add the repo those live in, then refuse a partial upgrade before
+    # installing anything. ADR 0008: this is still before the ZFS hooks.
+    if [ "${#unseen[@]}" -gt 0 ]; then
+        monarchy_load_channel
+        monarchy_log "not in the sync DB yet: ${unseen[*]}. Adding the omarchy repo"
+        monarchy_add_omarchy_repo
+        monarchy_refuse_partial_upgrade
+        missing=()
+        unseen=()
+        for pkg in "${PACMAN_PACKAGES[@]}"; do
+            pacman -Q "$pkg" &>/dev/null && continue
+            if packages_in_sync_db "$pkg"; then
+                missing+=("$pkg")
+            else
+                unseen+=("$pkg")
+            fi
+        done
+        if [ "${#unseen[@]}" -gt 0 ]; then
+            monarchy_die "still not in any sync DB: ${unseen[*]}"
+        fi
+    fi
     if [ "${#missing[@]}" -gt 0 ]; then
+        monarchy_refuse_partial_upgrade
         monarchy_sudo pacman -S --noconfirm "${missing[@]}"
         monarchy_changed_many installed "pacman packages" "${missing[@]}"
     fi
@@ -152,7 +188,9 @@ packages_install() {
             paru -Q "$pkg" &> /dev/null || missing+=("$pkg")
         done
         if [ "${#missing[@]}" -gt 0 ]; then
-            paru -S --noconfirm "${missing[@]}"
+            # --noprovides: sanoid and sanoid-git both provide sanoid, and
+            # --noconfirm does not answer paru's provider menu.
+            paru -S --noconfirm --noprovides "${missing[@]}"
             monarchy_changed_many installed "AUR packages" "${missing[@]}"
         fi
     else
@@ -240,14 +278,14 @@ packages_install_omarchy_aur() {
     # everything else and warned about the one. The batch keeps the common
     # case to one dependency resolution; the fallback keeps the bad case from
     # costing four packages instead of one.
-    if paru -S --noconfirm "${missing[@]}" --assume-installed "omarchy=$version"; then
+    if paru -S --noconfirm --noprovides "${missing[@]}" --assume-installed "omarchy=$version"; then
         monarchy_changed_many installed "Omarchy AUR packages" "${missing[@]}"
         return 0
     fi
     monarchy_log "batch install failed; retrying ${#missing[@]} packages one at a time"
     local -a done_pkgs=()
     for pkg in "${missing[@]}"; do
-        if paru -S --noconfirm "$pkg" --assume-installed "omarchy=$version"; then
+        if paru -S --noconfirm --noprovides "$pkg" --assume-installed "omarchy=$version"; then
             done_pkgs+=("$pkg")
         else
             monarchy_warn "paru -S $pkg failed"

@@ -5,6 +5,17 @@
 # then snapshot, rebuild packages, classify, apply. PATH has monarchy-update
 # (this file, --update).
 set -e
+
+# Dotfiles and paru belong to the king. `sudo ./install.sh` builds AUR
+# packages as root, which paru refuses, and would link home/ into /root.
+if [ "$(id -u)" -eq 0 ]; then
+    if [ -z "${SUDO_USER:-}" ] || [ "$SUDO_USER" = root ]; then
+        echo "install.sh: run it as the king. It calls sudo itself." >&2
+        exit 1
+    fi
+    exec runuser -u "$SUDO_USER" -- "$0" "$@"
+fi
+
 VERBOSE=0
 MODE=full
 OMARCHY_UPDATE_ARGS=()
