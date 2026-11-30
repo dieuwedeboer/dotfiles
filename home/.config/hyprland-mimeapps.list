@@ -6,4 +6,3 @@
 [Default Applications]
 x-scheme-handler/http=omarchy-browser.desktop
 x-scheme-handler/https=omarchy-browser.desktop
-inode/directory=io.github.lgse.Strata.desktop

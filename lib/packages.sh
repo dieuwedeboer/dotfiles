@@ -92,9 +92,8 @@ AUR_PACKAGES=(
 # package provides, so paru is told to assume omarchy at the overlay's own
 # version.
 # Installed after apply, because both halves need the overlay on disk.
-OMARCHY_AUR_PACKAGES=(
-    flea
-)
+# Empty since Files (folio) replaced flea in Omarchy 4.6.
+OMARCHY_AUR_PACKAGES=()
 
 FLATPAK_PACKAGES=(
     com.adamcake.Bolt

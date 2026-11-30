@@ -35,7 +35,7 @@ Source: the official `omarchy` package from `[omarchy]` stable (428 `bin/` names
 | Signal | `omarchy-pkg-add signal-desktop`. Same extra package, Omarchy installer owns it |
 | pipx | Retired. `uv` is in the household set. Strip `python-pipx` after apply. Leave leftover `~/.local/share/pipx/venvs` |
 | Emacs | `emacs-wayland` + [omarchy-emacs-theme](https://github.com/berenddeboer/omarchy-emacs-theme) (Quattro `themed/` + `theme-set.d`). Live config is `~/.config/emacs/`, linked from the dotfiles. `~/.emacs.d` is moved aside. Stock `emacs` and `omarchy-emacs` are uninstalled |
-| Nautilus vs Dolphin | Install nautilus. No user-global mimeapps |
+| Files vs Dolphin | Files (`folio`) from Omarchy 4.6, which removes Nautilus (migration `1794330979`). Strata stays installed, no longer the default. No user-global mimeapps |
 | `ufw-docker` | Deny. Never run `firewall.sh` |
 | `vi` | Deny. CachyOS's `ex-vi-compat` already provides `vi` and conflicts with a package of that name |
 | `superwhisper-bin` | Install, and follow Omarchy in making Superwhisper the default dictation backend (decided 2026-11-21, reversing the 2026-10-10 deny). Apply runs Omarchy's first-run Superwhisper setup, which acts only for an account whose default is `superwhisper`; an account that chose another backend keeps it |
@@ -60,9 +60,10 @@ See `monarchy/packages.deny`. Curated bricks only: two DMs (`plasma-login-manage
 The Omarchy ecosystem on the AUR declares `depends=('omarchy')`. That
 metapackage is denied, and it is not what those packages want: it drags in
 limine, `limine-mkinitcpio-hook`, `limine-snapper-sync` and snapper. What they
-want is the shell QML. flea is the worked example — its PKGBUILD symlinks
-`ui/Commons` and `ui/Ui` into `/usr/share/omarchy/shell/`, and says so in a
-comment.
+want is the shell QML. flea was the worked example — its PKGBUILD symlinked
+`ui/Commons` and `ui/Ui` into `/usr/share/omarchy/shell/` — until Files
+replaced it in Omarchy 4.6. The list is empty now; the mechanism stays for
+the next one.
 
 How this host handles it:
 
