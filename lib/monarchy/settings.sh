@@ -58,7 +58,7 @@ monarchy_assert_settings_assets() {
         etc/limine-entry-tool.d \
         etc/snapper \
         etc/mkinitcpio.conf.d \
-        usr/share/omarchy/default/applications/mimeapps.list \
+        usr/share/applications/mimeapps.list \
         etc/docker/daemon.json \
         etc/profile.d/omarchy.sh; do
         grep -qx "$rel" "$skip" || monarchy_die "$skip must skip $rel"
