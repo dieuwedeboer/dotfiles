@@ -136,6 +136,8 @@ Wraps:
 
 Denied in 4.6: `omarchy-boot-switch` (moves the machine to systemd-boot by rewriting the ESP and the firmware boot order), `omarchy-boot-cmdline` (writes Limine or `/etc/cmdline.d` drop-ins nothing here reads; the kernel command line is `org.zfsbootmenu:commandline`, `lib/zbm/boot.sh`), `omarchy-apply-gpu-memory` (works through `omarchy-boot-cmdline`, and takes any AMD display controller for an APU, discrete cards included), `omarchy-update-qualcomm-device-trees` (Snapdragon UKI config).
 
+- `omarchy-agent-skills-link` → the packaged script with one line added: a skills dir that is itself a symlink is skipped. Its `ln -sfn -t "$dir"` refuses one, and the dotfiles point `~/.claude/skills` at `~/.agents/skills`, so under `set -e` it stopped there, every dir after it went unlinked, and `omarchy-migrate` stopped at migration `1794988405`. Runs unchanged if the anchored loop changes.
+
 `omarchy-refresh-pacman` stays in `bin.deny`. Its contract is "replace pacman.conf". Redirecting it to `--update` would hide that.
 
 Commands that call upstream's `omarchy_security_require_source_root` are copied into the overlay rather than linked, because the check refuses a command whose real path is not `$OMARCHY_PATH/bin/<name>`. `omarchy-update` itself runs from `/usr/local/share/omarchy-update` (ADR 0003, amendment).

@@ -44,6 +44,9 @@ monarchy_wrap_stub_for() {
         omarchy-migrate)
             printf '%s\n' "$monarchy_lib_dir/stubs/wrap-migrate.sh"
             ;;
+        omarchy-agent-skills-link)
+            printf '%s\n' "$monarchy_lib_dir/stubs/wrap-agent-skills-link.sh"
+            ;;
         omarchy-boot-rebuild)
             printf '%s\n' "$monarchy_lib_dir/stubs/alias-limine-mkinitcpio.sh"
             ;;
