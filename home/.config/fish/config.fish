@@ -1,6 +1,3 @@
-# cachyos defaults (todo - only take what I want from here or write a summary of features)
-source /usr/share/cachyos-fish-config/cachyos-config.fish
-
 # hello there
 function fish_greeting
     if not set -q ZELLIJ
