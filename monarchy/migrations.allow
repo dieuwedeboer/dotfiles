@@ -98,3 +98,9 @@
 
 # Snapdragon ASUS Zenbook A16 only.
 1795725833.sh
+
+# Each only runs omarchy-agent-skills-link, whose wrap is the packaged script
+# with symlinked skills dirs skipped (it stopped at ~/.claude/skills).
+1794988405.sh
+1795093910.sh
+1795181196.sh
