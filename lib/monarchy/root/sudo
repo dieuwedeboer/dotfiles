@@ -3,7 +3,7 @@
 # is up, so Monarchy's own calls, omarchy-update's, its migrations', paru's
 # and makepkg's all reach the one polkit authorisation the run holds.
 #
-# Covers the forms those callers use: a command, -n, -v, -k, -E,
+# Covers the forms those callers use: a command, -n, -v, -k, -b, -E,
 # --preserve-env, -u. Anything else, a caller already running as root, or a
 # shell with no monarchy-root to talk to, gets the real sudo. ADR 0015.
 
@@ -21,7 +21,8 @@ def real():
 
 
 def parse(args):
-    opts = {"validate": False, "reset": False, "preserve": None, "user": None}
+    opts = {"validate": False, "reset": False, "preserve": None, "user": None,
+            "background": False}
     i = 0
     while i < len(args):
         a = args[i]
@@ -34,6 +35,8 @@ def parse(args):
             name, _, value = a.partition("=")
             if name == "--non-interactive" or name == "--set-home" or name == "--askpass":
                 pass
+            elif name == "--background":
+                opts["background"] = True
             elif name == "--validate":
                 opts["validate"] = True
             elif name in ("--reset-timestamp", "--remove-timestamp"):
@@ -56,6 +59,8 @@ def parse(args):
                     continue
                 if c == "v":
                     opts["validate"] = True
+                elif c == "b":
+                    opts["background"] = True
                 elif c in "kK":
                     opts["reset"] = True
                 elif c == "E":
@@ -139,6 +144,8 @@ def main():
         else:
             real()
     else:
+        if opts["background"] and os.fork():
+            os._exit(0)
         try:
             cwd = os.getcwd()
         except OSError:

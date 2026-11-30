@@ -184,6 +184,14 @@ monarchy_build_update_root() {
         [ "$name" = omarchy-update ] || ! monarchy_overrides "$name" || continue
         monarchy_sudo rm -f "$root/bin/$name"
         monarchy_sudo install -m 755 "$(readlink -e "$MONARCHY_SRC/bin/$name")" "$root/bin/$name"
+        # These reset PATH and call /usr/bin/sudo by its full path, which
+        # the sudo shim cannot be put in front of (omarchy-update-stay-awake
+        # does, under omarchy-update's own pty). Unchanged unless a run holds
+        # monarchy-root, which exports MONARCHY_ROOT_SUDO. ADR 0015.
+        if grep -q '/usr/bin/sudo\b' "$root/bin/$name"; then
+            # shellcheck disable=SC2016  # expanded by the copied script, not here
+            monarchy_sudo sed -i 's#/usr/bin/sudo\b#${MONARCHY_ROOT_SUDO:-/usr/bin/sudo}#g' "$root/bin/$name"
+        fi
     done < <({ echo omarchy-update; monarchy_source_root_checked "$MONARCHY_SRC/bin"; } | sort -u)
     # Skipped in this root only, not system-wide as bin.skip is: they still
     # run, from monarchy_after_omarchy_update, once the overlay is back.

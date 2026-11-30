@@ -55,7 +55,8 @@ monarchy_root_start() {
     MONARCHY_ROOT_SOCK=${line#ready }
     MONARCHY_ROOT_TOKEN=$token
     PATH="$MONARCHY_ROOT_SHIM_DIR:$PATH"
-    export MONARCHY_ROOT_SOCK MONARCHY_ROOT_TOKEN PATH
+    MONARCHY_ROOT_SUDO="$MONARCHY_ROOT_SHIM_DIR/sudo"
+    export MONARCHY_ROOT_SOCK MONARCHY_ROOT_TOKEN MONARCHY_ROOT_SUDO PATH
     monarchy_trace "root held by monarchy-root for this run ($MONARCHY_ROOT_SOCK)"
 }
 
@@ -68,7 +69,7 @@ monarchy_root_stop() {
     local sock=${MONARCHY_ROOT_SOCK:-}
     [ -n "$sock" ] || return 0
     "$MONARCHY_ROOT_SHIM_DIR/sudo" --monarchy-root-stop
-    unset MONARCHY_ROOT_SOCK MONARCHY_ROOT_TOKEN
+    unset MONARCHY_ROOT_SOCK MONARCHY_ROOT_TOKEN MONARCHY_ROOT_SUDO
     for _ in $(seq 50); do
         [ -S "$sock" ] || return 0
         sleep 0.1
