@@ -137,6 +137,12 @@ monarchy_sudo() {
 MONARCHY_SUDO_HOLD_PID=
 monarchy_sudo_hold() {
     [ "${EUID:-$(id -u)}" -ne 0 ] || return 0
+    # Through polkit wherever there is a desktop to show its dialog on; see
+    # privilege.sh. sudo below is the TTY, SSH and first-install path.
+    if [ -n "${MONARCHY_ROOT_SOCK:-}" ] || monarchy_root_available; then
+        monarchy_root_start
+        return 0
+    fi
     command -v sudo >/dev/null 2>&1 || return 0
     if ! sudo -n -v 2>/dev/null; then
         monarchy_can_prompt || return 0
@@ -154,6 +160,7 @@ monarchy_sudo_hold() {
 }
 
 monarchy_sudo_release() {
+    monarchy_root_stop || return 1
     [ -n "$MONARCHY_SUDO_HOLD_PID" ] || return 0
     kill "$MONARCHY_SUDO_HOLD_PID" 2>/dev/null || true
     MONARCHY_SUDO_HOLD_PID=

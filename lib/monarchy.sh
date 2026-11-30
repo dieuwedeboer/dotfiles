@@ -28,6 +28,8 @@ source "$_monarchy_dir/packages.sh"
 source "$_monarchy_dir/sessions.sh"
 # shellcheck source=monarchy/portals.sh
 source "$_monarchy_dir/portals.sh"
+# shellcheck source=monarchy/privilege.sh
+source "$_monarchy_dir/privilege.sh"
 # shellcheck source=monarchy/settings.sh
 source "$_monarchy_dir/settings.sh"
 # shellcheck source=monarchy/plugins.sh

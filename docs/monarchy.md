@@ -615,6 +615,8 @@ ZFS datasets do not change: `zpcachyos/ROOT/cos/{root,home,varcache,varlog}`. Po
 
 Channel: `[omarchy]` **stable**, for the packages and the desktop alike — they can no longer differ. Hyprland and Quickshell stay on CachyOS first-match. Do not pull them from `[omarchy]` to "catch up."
 
+Root: on a desktop a run asks once, in Omarchy's polkit dialog, and `monarchy-root` holds it for the run behind a `sudo` shim first on `PATH`; AUR builds and the boot check after them get a dialog per command. A TTY, SSH or a box before its first `privilege` unit uses `sudo`. ADR 0015.
+
 Rollback: boot `zpcachyos/ROOT/cos/root@pre-update-*` from ZFSBootMenu, or clone+promote. Pacman.conf backup is `/etc/pacman.conf.monarchy.bak`. There is no `--uninstall`.
 
 ## What we refuse

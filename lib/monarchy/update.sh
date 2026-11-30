@@ -93,6 +93,8 @@ monarchy_check_applications_drop() {
 # prose, so it is the one thing to read carefully before editing.
 #
 # The order changed when the clone went away. It now has to be:
+#   privilege  monarchy-root and its sudo shim, so the next run can ask
+#              through polkit; needs nothing from Omarchy
 #   pacman     [omarchy] has to exist before anything can be downloaded
 #   packaging  builds the two local packages, then installs `omarchy`
 #   prefix     links the working prefix out of the tree `omarchy` just landed
@@ -104,7 +106,7 @@ monarchy_check_applications_drop() {
 # --only=<unit> runs a single unit. There is no canary box here and
 # zfs-snapshot-pre-update keeps three snapshots, so a full apply is an
 # expensive way to iterate on one subsystem.
-MONARCHY_UNITS=(guards pacman packaging prefix overlay leaves settings sddm session logind portals user splash)
+MONARCHY_UNITS=(guards privilege pacman packaging prefix overlay leaves settings sddm session logind portals user splash)
 
 monarchy_unit_exists() {
     local u
@@ -560,20 +562,25 @@ monarchy_after_omarchy_update() {
 
 # The AUR pass and the boot-chain check, held out of the real omarchy-update
 # by MONARCHY_UPDATE_DEFERRED and run here, after everything that has to
-# finish for the desktop to work. Upstream's rule still holds: AUR builds run
-# third-party code, so they never see a cached authorization. The run's hold
-# is dropped and its ticket revoked first, and each sudo call goes through
-# upstream's no-update wrapper, which asks every time.
+# finish for the desktop to work. AUR builds run third-party code, so they
+# never see a held authorization: monarchy-root is stopped, and proved
+# stopped, before they start, and the sudo shim then gives each of their sudo
+# calls a polkit dialog of its own (MONARCHY_ROOT_EACH). On a sudo run the
+# ticket is revoked instead and sudo asks every time. 4.5's sudo-no-update
+# wrapper did the same for upstream; 4.6 no longer ships it.
 #
 # Returns 1 only when the boot check failed, which is upstream's signal not to
 # offer a reboot. An AUR failure is a warning: nothing else depends on it.
 monarchy_deferred_update_steps() {
     local wrapper="$MONARCHY_SRC/default/omarchy/sudo-no-update"
-    monarchy_sudo_release
+    local held=1
+    monarchy_sudo_release || held=0
     sudo -k 2>/dev/null || true
-    if [ -x "$MONARCHY_SRC/bin/omarchy-update-aur-pkgs" ]; then
+    if [ "$held" = 0 ]; then
+        monarchy_warn "AUR packages were not updated: the run's authorization could not be ended first; run omarchy-update-aur-pkgs when ready"
+    elif [ -x "$MONARCHY_SRC/bin/omarchy-update-aur-pkgs" ]; then
         monarchy_step "AUR packages"
-        ( export OMARCHY_PATH OMARCHY_SUDO_NO_UPDATE=1
+        ( export OMARCHY_PATH OMARCHY_SUDO_NO_UPDATE=1 MONARCHY_ROOT_EACH=1
           export PATH="$wrapper:$MONARCHY_PATH/bin:${PATH:-/usr/bin}"
           "$MONARCHY_SRC/bin/omarchy-update-aur-pkgs" ) \
             || monarchy_warn "AUR packages were not updated; run omarchy-update-aur-pkgs when ready"
@@ -581,7 +588,7 @@ monarchy_deferred_update_steps() {
     fi
     [ -x "$MONARCHY_SRC/bin/omarchy-update-boot" ] || return 0
     monarchy_step "boot files"
-    if ! ( export OMARCHY_PATH OMARCHY_SUDO_NO_UPDATE=1
+    if ! ( export OMARCHY_PATH OMARCHY_SUDO_NO_UPDATE=1 MONARCHY_ROOT_EACH=1
            export PATH="$wrapper:$MONARCHY_PATH/bin:${PATH:-/usr/bin}"
            "$MONARCHY_SRC/bin/omarchy-update-boot" ); then
         sudo -k 2>/dev/null || true

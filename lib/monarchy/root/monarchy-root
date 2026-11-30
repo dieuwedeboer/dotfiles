@@ -1,0 +1,257 @@
+#!/usr/bin/python3 -I
+# One polkit authorisation for a whole Monarchy run. pkexec starts this as
+# root behind Omarchy's authentication dialog; from then on the run's sudo
+# calls, Omarchy's included, reach it through the sudo shim beside it, and
+# it runs each one with the caller's own stdin, stdout and stderr.
+#
+# It answers only the invoking user, only with the token the run handed it on
+# stdin, and only on a socket in a root-owned directory. It exits when the
+# run that started it does, or when the run says stop, so a run that is
+# killed leaves no root process behind. Not on stdin closing: the run's shell
+# closes it whenever it execs. ADR 0015.
+
+import argparse
+import hmac
+import json
+import os
+import pwd
+import select
+import signal
+import socket
+import struct
+import sys
+import time
+
+SECURE_PATH = "/usr/local/sbin:/usr/local/bin:/usr/bin"
+RUN_DIR = "/run/monarchy-root"
+
+# sudo's env_reset: what survives into the command, as sudo's built-in
+# env_keep and env_check lists have it, plus the Wayland display.
+KEEP = {
+    "COLORS", "COLORTERM", "DISPLAY", "HOSTNAME", "KRB5CCNAME", "LANG",
+    "LANGUAGE", "LINGUAS", "LS_COLORS", "PS1", "PS2", "TERM", "TZ",
+    "WAYLAND_DISPLAY", "XAUTHORITY", "XAUTHORIZATION", "XDG_CURRENT_DESKTOP",
+}
+
+# sudo's env_delete, which applies even under -E.
+DELETE = {
+    "IFS", "BASH_ENV", "ENV", "SHELLOPTS", "PS4", "GLOBIGNORE", "PERLLIB",
+    "PERL5LIB", "PERL5OPT", "PERL5DB", "PYTHONHOME", "PYTHONPATH",
+    "PYTHONINSPECT", "PYTHONUSERBASE", "RUBYLIB", "RUBYOPT", "GCONV_PATH",
+    "LOCALDOMAIN", "RES_OPTIONS", "HOSTALIASES", "NLSPATH", "TERMINFO",
+    "TERMINFO_DIRS", "TERMPATH", "TERMCAP", "JAVA_TOOL_OPTIONS",
+}
+
+
+def proc_start_time(pid):
+    with open(f"/proc/{pid}/stat") as f:
+        stat = f.read()
+    return stat[stat.rindex(")") + 2:].split()[19]
+
+
+def command_env(client, preserve, argv, target, caller):
+    if preserve is True:
+        env = dict(client)
+    else:
+        env = {k: v for k, v in client.items() if k in KEEP or k.startswith("LC_")}
+        for name in preserve or []:
+            if name in client:
+                env[name] = client[name]
+    env = {k: v for k, v in env.items()
+           if k not in DELETE and not k.startswith(("LD_", "BASH_FUNC_"))}
+    env.update(
+        PATH=SECURE_PATH,
+        HOME=target.pw_dir,
+        USER=target.pw_name,
+        LOGNAME=target.pw_name,
+        SHELL=target.pw_shell or "/bin/sh",
+        MAIL=f"/var/mail/{target.pw_name}",
+        SUDO_USER=caller.pw_name,
+        SUDO_UID=str(caller.pw_uid),
+        SUDO_GID=str(caller.pw_gid),
+        SUDO_HOME=caller.pw_dir,
+        SUDO_COMMAND=" ".join(argv),
+    )
+    return env
+
+
+def reply(conn, status):
+    try:
+        conn.send(json.dumps({"status": status}).encode())
+    except OSError:
+        pass
+
+
+def spawn(req, fds, target, caller):
+    argv = req["argv"]
+    env = command_env(req.get("env") or {}, req.get("preserve"), argv, target, caller)
+    pid = os.fork()
+    if pid:
+        return pid
+    try:
+        exec_command(req, fds, argv, env, target)
+    finally:
+        os._exit(1)
+
+
+def exec_command(req, fds, argv, env, target):
+    for n, fd in enumerate(fds):
+        os.dup2(fd, n)
+    os.closerange(3, os.sysconf("SC_OPEN_MAX"))
+    for sig in (signal.SIGINT, signal.SIGQUIT, signal.SIGHUP, signal.SIGPIPE,
+                signal.SIGCHLD, signal.SIGTERM):
+        signal.signal(sig, signal.SIG_DFL)
+    try:
+        os.chdir(req.get("cwd") or "/")
+    except OSError:
+        os.chdir("/")
+    if os.geteuid() == 0:
+        os.initgroups(target.pw_name, target.pw_gid)
+        os.setgid(target.pw_gid)
+        os.setuid(target.pw_uid)
+    try:
+        os.execvpe(argv[0], argv, env)
+    except FileNotFoundError:
+        os.write(2, f"sudo: {argv[0]}: command not found\n".encode())
+        os._exit(1)
+    except OSError as e:
+        os.write(2, f"sudo: {argv[0]}: {e.strerror}\n".encode())
+        os._exit(1)
+
+
+def handle(conn, token, uid):
+    signal.signal(signal.SIGCHLD, signal.SIG_DFL)
+    creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+    _, peer_uid, _ = struct.unpack("3i", creds)
+    if peer_uid != uid:
+        return
+    msg, fds, _, _ = socket.recv_fds(conn, 1 << 20, 3)
+    try:
+        req = json.loads(msg)
+        if not hmac.compare_digest(str(req.get("token", "")), token):
+            return
+        if req.get("op") == "ping":
+            reply(conn, 0)
+            return
+        if req.get("op") == "stop":
+            reply(conn, 0)
+            os.kill(os.getppid(), signal.SIGTERM)
+            return
+        argv = req.get("argv")
+        if req.get("op") != "run" or not argv or not all(isinstance(a, str) for a in argv):
+            reply(conn, 1)
+            return
+        if len(fds) != 3:
+            reply(conn, 1)
+            return
+        caller = pwd.getpwuid(uid)
+        try:
+            target = pwd.getpwnam(req.get("user") or "root")
+        except KeyError:
+            os.write(fds[2], f"sudo: unknown user {req.get('user')}\n".encode())
+            reply(conn, 1)
+            return
+        if os.geteuid() != 0:
+            # Started without pkexec, as the tests do: there is no one else
+            # to become.
+            target = pwd.getpwuid(os.geteuid())
+        child = spawn(req, fds, target, caller)
+    finally:
+        for fd in fds:
+            os.close(fd)
+
+    child_fd = os.pidfd_open(child)
+    while True:
+        ready, _, _ = select.select([conn, child_fd], [], [])
+        if child_fd in ready:
+            _, status = os.waitpid(child, 0)
+            code = os.waitstatus_to_exitcode(status)
+            reply(conn, code if code >= 0 else 128 - code)
+            return
+        data = conn.recv(4096)
+        if not data:
+            # The caller is gone: its command goes with it, as under sudo.
+            os.kill(child, signal.SIGTERM)
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                if os.waitpid(child, os.WNOHANG)[0]:
+                    return
+                time.sleep(0.1)
+            os.kill(child, signal.SIGKILL)
+            os.waitpid(child, 0)
+            return
+        try:
+            sig = int(json.loads(data).get("signal"))
+            if sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGUSR1, signal.SIGUSR2):
+                os.kill(child, sig)
+        except (ValueError, TypeError, AttributeError):
+            pass
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--lifeline", type=int, required=True)
+    parser.add_argument("--start-time", required=True)
+    parser.add_argument("--run-dir")
+    args = parser.parse_args()
+
+    if os.geteuid() == 0:
+        uid = int(os.environ["PKEXEC_UID"])
+        run_dir = RUN_DIR
+    else:
+        uid = os.geteuid()
+        run_dir = args.run_dir or os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "monarchy-root")
+
+    token = sys.stdin.readline().strip()
+    if len(token) < 32:
+        sys.exit("monarchy-root: no token on stdin")
+
+    lifeline = os.pidfd_open(args.lifeline)
+    if proc_start_time(args.lifeline) != args.start_time:
+        sys.exit("monarchy-root: the run that asked has already gone")
+
+    os.makedirs(run_dir, mode=0o755, exist_ok=True)
+    if os.geteuid() == 0:
+        st = os.lstat(run_dir)
+        if st.st_uid != 0 or not os.path.isdir(run_dir) or os.path.islink(run_dir):
+            sys.exit(f"monarchy-root: {run_dir} is not a root-owned directory")
+        os.chmod(run_dir, 0o755)
+    path = os.path.join(run_dir, f"{uid}-{os.getpid()}.sock")
+
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    old_umask = os.umask(0o177)
+    srv.bind(path)
+    os.umask(old_umask)
+    if os.geteuid() == 0:
+        os.chown(path, uid, -1, follow_symlinks=False)
+    srv.listen(16)
+
+    for sig in (signal.SIGINT, signal.SIGQUIT, signal.SIGHUP, signal.SIGPIPE):
+        signal.signal(sig, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    signal.signal(signal.SIGCHLD, signal.SIG_IGN)
+
+    try:
+        print(f"ready {path}", flush=True)
+        while True:
+            ready, _, _ = select.select([srv, lifeline], [], [])
+            if lifeline in ready:
+                return
+            if srv in ready:
+                conn, _ = srv.accept()
+                if os.fork() == 0:
+                    srv.close()
+                    try:
+                        handle(conn, token, uid)
+                    finally:
+                        os._exit(0)
+                conn.close()
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
+if __name__ == "__main__":
+    main()

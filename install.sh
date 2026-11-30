@@ -62,14 +62,15 @@ usage: install.sh [--check] [--update] [--no-packages] [--splash-only] [-v]
   --splash-only   Omarchy Plymouth theme, plymouth around zfs, retain-splash.
   --only=<unit>   Run one unit only. Combines with --check and --update.
                   Skips the household refresh and Omarchy's own update.
-                  Units: guards pacman packaging prefix overlay leaves
+                  Units: guards privilege pacman packaging prefix overlay leaves
                   settings sddm session logind portals user splash
   -y              Do not ask anything: passed to `omarchy update`, trusts
                   the pinned packaging key, prints reboot advice instead of
                   prompting. Plugin updates still wait for a run without -y.
-                  The password is asked once at the start; Omarchy's own
-                  update asks once more, and AUR builds ask per command at
-                  the very end, after monarchy has been applied.
+                  On a desktop, root is asked for once, in Omarchy's polkit
+                  dialog, and held for the run (ADR 0015); AUR builds and
+                  the boot check after them get a dialog per command. On a
+                  TTY or over SSH it is sudo in the terminal, as before.
   --no-omarchy-update
                   Monarchy only. Household refresh, snapshot, classify,
                   apply -- without running Omarchy's own update in the
@@ -126,7 +127,7 @@ source "$LIB_DIR/household.sh"
 # half of the report that used to be missing entirely: silence read the same
 # whether monarchy had looked at something and declined, or never looked.
 # The keepalive is stopped first so nothing elevated outlives the run.
-trap 'monarchy_sudo_release; monarchy_restart_shell_on_exit; monarchy_report_incomplete; monarchy_summary' EXIT
+trap 'monarchy_sudo_release || true; monarchy_restart_shell_on_exit; monarchy_report_incomplete; monarchy_summary' EXIT
 
 monarchy_cli() {
     case "$1" in

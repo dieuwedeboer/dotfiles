@@ -1,0 +1,183 @@
+#!/usr/bin/python3 -I
+# sudo for the length of a Monarchy run: put first on PATH once monarchy-root
+# is up, so Monarchy's own calls, omarchy-update's, its migrations', paru's
+# and makepkg's all reach the one polkit authorisation the run holds.
+#
+# Covers the forms those callers use: a command, -n, -v, -k, -E,
+# --preserve-env, -u. Anything else, a caller already running as root, or a
+# shell with no monarchy-root to talk to, gets the real sudo. ADR 0015.
+
+import json
+import os
+import signal
+import socket
+import sys
+
+REAL = "/usr/bin/sudo"
+
+
+def real():
+    os.execv(REAL, [REAL] + sys.argv[1:])
+
+
+def parse(args):
+    opts = {"validate": False, "reset": False, "preserve": None, "user": None}
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            i += 1
+            break
+        if not a.startswith("-") or a == "-":
+            break
+        if a.startswith("--"):
+            name, _, value = a.partition("=")
+            if name == "--non-interactive" or name == "--set-home" or name == "--askpass":
+                pass
+            elif name == "--validate":
+                opts["validate"] = True
+            elif name in ("--reset-timestamp", "--remove-timestamp"):
+                opts["reset"] = True
+            elif name == "--preserve-env":
+                opts["preserve"] = value.split(",") if value else True
+            elif name == "--user":
+                if not value:
+                    i += 1
+                    if i >= len(args):
+                        return None
+                    value = args[i]
+                opts["user"] = value
+            else:
+                return None
+        else:
+            letters = a[1:]
+            for j, c in enumerate(letters):
+                if c in "nHA":
+                    continue
+                if c == "v":
+                    opts["validate"] = True
+                elif c in "kK":
+                    opts["reset"] = True
+                elif c == "E":
+                    opts["preserve"] = True
+                elif c == "u":
+                    value = letters[j + 1:]
+                    if not value:
+                        i += 1
+                        if i >= len(args):
+                            return None
+                        value = args[i]
+                    opts["user"] = value
+                    break
+                else:
+                    return None
+        i += 1
+    return opts, args[i:]
+
+
+def stdio():
+    fds = []
+    for fd in (0, 1, 2):
+        try:
+            os.fstat(fd)
+            fds.append(fd)
+        except OSError:
+            fds.append(os.open(os.devnull, os.O_RDWR))
+    return fds
+
+
+def each(opts, command):
+    # Every call its own polkit authorisation, as upstream wants for AUR
+    # builds: they run third-party code, so nothing is held for them.
+    if not command:
+        sys.exit(0 if opts["validate"] or opts["reset"] else 1)
+    if opts["user"]:
+        os.execvp("pkexec", ["pkexec", "--keep-cwd", "--user", opts["user"], *command])
+    os.execvp("pkexec", ["pkexec", "--keep-cwd", *command])
+
+
+def stop(path, token):
+    conn = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    try:
+        conn.connect(path)
+        conn.send(json.dumps({"token": token, "op": "stop"}).encode())
+        conn.recv(4096)
+    except OSError:
+        pass
+    sys.exit(0)
+
+
+def main():
+    path = os.environ.get("MONARCHY_ROOT_SOCK")
+    token = os.environ.get("MONARCHY_ROOT_TOKEN")
+    if os.geteuid() == 0:
+        real()
+    if sys.argv[1:] == ["--monarchy-root-stop"]:
+        if path and token:
+            stop(path, token)
+        sys.exit(0)
+    parsed = parse(sys.argv[1:])
+    if parsed is None:
+        real()
+    opts, command = parsed
+    if not path or not token:
+        if os.environ.get("MONARCHY_ROOT_EACH") == "1":
+            each(opts, command)
+        real()
+
+    conn = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    try:
+        conn.connect(path)
+    except OSError as e:
+        sys.exit(f"sudo: monarchy-root is not answering at {path}: {e.strerror}")
+
+    if not command:
+        if opts["validate"]:
+            conn.send(json.dumps({"token": token, "op": "ping"}).encode())
+        elif opts["reset"]:
+            sys.exit(0)
+        else:
+            real()
+    else:
+        try:
+            cwd = os.getcwd()
+        except OSError:
+            cwd = "/"
+        req = {
+            "token": token,
+            "op": "run",
+            "argv": command,
+            "cwd": cwd,
+            "env": dict(os.environ),
+            "preserve": opts["preserve"],
+            "user": opts["user"],
+        }
+        socket.send_fds(conn, [json.dumps(req).encode()], stdio())
+
+    # The terminal delivers ^C and ^\ to the command itself; relaying them
+    # too would deliver them twice.
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    signal.signal(signal.SIGQUIT, signal.SIG_IGN)
+
+    def relay(sig, _frame):
+        try:
+            conn.send(json.dumps({"signal": sig}).encode())
+        except OSError:
+            pass
+
+    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGUSR1, signal.SIGUSR2):
+        signal.signal(sig, relay)
+
+    while True:
+        try:
+            data = conn.recv(4096)
+            break
+        except InterruptedError:
+            continue
+    if not data:
+        sys.exit("sudo: monarchy-root closed the connection")
+    sys.exit(int(json.loads(data)["status"]))
+
+
+if __name__ == "__main__":
+    main()
