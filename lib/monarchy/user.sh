@@ -511,7 +511,12 @@ monarchy_setup_user() {
     monarchy_mark_denied_migrations
     monarchy_mark_first_run_done
     monarchy_keep_family_mime
-    if [ -f "$HOME/.config/mimeapps.list" ] && grep -qi omarchy "$HOME/.config/mimeapps.list"; then
+    # Omarchy's whole default list must not land here: this account's Plasma
+    # reads it too. From 4.6 Omarchy does keep one handler here on purpose,
+    # omarchy-launch-editor.desktop for text files (omarchy-cmd-editor-mimetypes,
+    # set under Setup > Default > Editor), so that one is allowed.
+    if [ -f "$HOME/.config/mimeapps.list" ] \
+        && grep -i omarchy "$HOME/.config/mimeapps.list" | grep -qv '=omarchy-launch-editor\.desktop;\?$'; then
         monarchy_die "Omarchy mimeapps landed in $HOME/.config/mimeapps.list"
     fi
     monarchy_trace "user config seeded for $USER"
