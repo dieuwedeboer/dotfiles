@@ -560,7 +560,7 @@ Switch user is Super+Ctrl+U in both places: the System menu / Hyprland bind (ses
 
 No autologin. ZFS passphrase is at ZBM. User password is at the greeter.
 
-Mime: do not copy Omarchy `mimeapps.list` into `~/.config`. Nautilus is installed for Hyprland keybinds. Plasma keeps Dolphin as `inode/directory`. Keep all KDE packages.
+Mime: do not copy Omarchy `mimeapps.list` into `~/.config`. Hyprland takes Files (`folio`) as `inode/directory` from Omarchy's own list in `/usr/share/applications`. Plasma keeps Dolphin as `inode/directory`. Keep all KDE packages.
 
 Both portals are installed. Selection is session-scoped via `XDG_CURRENT_DESKTOP`. Plasma uses the existing kde portal. Omarchy uses `/usr/share/xdg-desktop-portal/hyprland-portals.conf` (`default=hyprland;gtk`). Do not set those env vars in a systemd user environment that would leak into Plasma.
 
@@ -613,7 +613,7 @@ ZFS datasets do not change: `zpcachyos/ROOT/cos/{root,home,varcache,varlog}`. Po
 | `cachy-update` / `pacman -Syu` | CachyOS kernel, ZFS modules, Plasma, already-installed leaf packages | Be aborted by omarchy-update-guard. Swap kernel. Drop `[cachyos*]`. Replace mirrorlist. |
 | `monarchy-update` | Rebuild the two local packages, `pacman -S omarchy`, hazard scan, overlay rebuild, filtered leaf packages, user/session/splash | Call `omarchy-refresh-pacman`. Unfiltered `-Syyuu`. Apply past an unclassified hazard in `bin/` or `migrations/`. |
 
-Channel: `[omarchy]` **stable**, for the packages and the desktop alike — they can no longer differ. Hyprland and Quickshell stay on CachyOS first-match. Do not pull them from `[omarchy]` to "catch up."
+Channel: `[omarchy]` **stable**, for the packages and the desktop alike — they can no longer differ. Hyprland stays on CachyOS first-match; do not pull it from `[omarchy]` to "catch up." Quickshell is the exception, from 4.6: the shell's QML needs Omarchy's patched build, so `monarchy/packages.from-omarchy` names it and `monarchy_take_from_omarchy` installs `omarchy/quickshell` once no upgrade is pending.
 
 Root: on a desktop a run asks once, in Omarchy's polkit dialog, and `monarchy-root` holds it for the run behind a `sudo` shim first on `PATH`; AUR builds and the boot check after them get a dialog per command. A TTY, SSH or a box before its first `privilege` unit uses `sudo`. ADR 0015.
 

@@ -485,7 +485,7 @@ monarchy_retarget_settings_hooks() {
 # every file in the omarchy package reports "exists in filesystem", because
 # the check resolves through the link into the prefix. Clearing it is a
 # precondition for any transaction that includes omarchy, not just ours --
-# a plain `pacman -Syu` that pulls omarchy in via flea fails the same way.
+# a plain `pacman -Syu` that pulls omarchy in fails the same way.
 monarchy_clear_legacy_prefix_symlink() {
     [ -L /usr/share/omarchy ] || return 0
     monarchy_log "removing legacy /usr/share/omarchy symlink"
@@ -502,15 +502,14 @@ monarchy_ensure_omarchy_pkg() {
     fi
 
     # Installing omarchy on its own against a refreshed DB is the partial
-    # upgrade monarchy_refuse_partial_upgrade exists to prevent. It is also
-    # unnecessary: flea already depends on omarchy, so a full upgrade pulls it
-    # in -- and now that the stub, the settings package and the symlink are
-    # sorted, that upgrade resolves cleanly. Hand off rather than force it.
+    # upgrade monarchy_refuse_partial_upgrade exists to prevent. On an update
+    # it can wait: once omarchy-update's -Syu has run, the second pass comes
+    # back here with nothing pending and installs it below.
     local pending
     pending=$(monarchy_pending_upgrades | grep -c . || true)
     if [ "${pending:-0}" -gt 0 ]; then
         if [ "${MONARCHY_EXPECT_FULL_UPGRADE:-0}" = 1 ]; then
-            monarchy_trace "omarchy is not installed; the upgrade below pulls it in through flea"
+            monarchy_trace "omarchy is not installed; the pass after the upgrade installs it"
             return 0
         fi
         monarchy_die "omarchy is not installed and pacman has $pending pending upgrades. monarchy-boot-stub and omarchy-settings-monarchy are in place and /usr/share/omarchy is clear, so a full upgrade now resolves: run 'omarchy update' (or sudo pacman -Syu), then re-run monarchy-update"
@@ -567,4 +566,39 @@ monarchy_build_packages() {
     monarchy_ensure_settings_pkg
     monarchy_mask_omarchy_update_guard
     monarchy_ensure_omarchy_pkg
+    monarchy_take_from_omarchy
+}
+
+# monarchy/packages.from-omarchy. Only once nothing is pending: installing
+# one package against a refreshed DB is the partial upgrade
+# monarchy_refuse_partial_upgrade exists for, and Quickshell is built against
+# one exact Qt. On an update that is the second pass, after omarchy-update's
+# -Syu. A later -Syu leaves the package where it is, because [omarchy]'s
+# build of an upstream version sorts above CachyOS's release of it; when
+# CachyOS moves to a newer upstream version, the next pass puts [omarchy]'s
+# back.
+monarchy_take_from_omarchy() {
+    local list="$MONARCHY_MISC/packages.from-omarchy" pkg want have pending
+    [ -f "$list" ] || return 0
+    while IFS= read -r pkg; do
+        want=$(pacman -Sp --print-format %v "omarchy/$pkg" 2>/dev/null || true)
+        if [ -z "$want" ]; then
+            monarchy_warn "omarchy/$pkg is not on the $MONARCHY_OMARCHY_CHANNEL channel; keeping what is installed"
+            continue
+        fi
+        have=$(pacman -Q "$pkg" 2>/dev/null | awk '{ print $2 }')
+        if [ "$have" = "$want" ]; then
+            monarchy_trace "$pkg $have is [omarchy]'s build"
+            continue
+        fi
+        pending=$(monarchy_pending_upgrades | grep -c . || true)
+        if [ "${pending:-0}" -gt 0 ]; then
+            monarchy_trace "$pkg $want from [omarchy] waits for the $pending pending upgrades"
+            continue
+        fi
+        monarchy_log "pacman -S omarchy/$pkg"
+        monarchy_sudo pacman -S --noconfirm "omarchy/$pkg" \
+            || monarchy_die "pacman -S omarchy/$pkg failed"
+        monarchy_changed "$pkg $want from [omarchy] (was ${have:-not installed})"
+    done < <(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$list")
 }

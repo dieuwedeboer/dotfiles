@@ -1,0 +1,9 @@
+# Packages taken from [omarchy] by name although a CachyOS repository, ahead
+# of it in pacman.conf, carries the same name. pacman has no per-package repo
+# pin; monarchy_take_from_omarchy installs omarchy/<name> whenever the
+# installed build is not the one [omarchy] carries, once no upgrade is pending.
+
+# Omarchy's patched Quickshell. 4.6's shell QML uses a type (ScreenMoveRemap)
+# and a pragma (OmarchyLoadPatch) that only this build has; under CachyOS's
+# 0.3.2 the shell fails to load, relaunches six times and gives up.
+quickshell
