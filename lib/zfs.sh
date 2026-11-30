@@ -20,6 +20,8 @@ sudo mkdir -p /etc/pacman.d/hooks
 # The kernel hooks run this; install it first so no hook lands without it.
 sudo install -Dm755 "$DOTFILES_DIR/lib/zfs-kernel.sh" /usr/local/lib/monarchy/zfs-kernel
 sudo cp -f "$DOTFILES_DIR"/etc/pacman.d/hooks/*.hook /etc/pacman.d/hooks/
+# Their names before the 00- prefix moved them ahead of the removal hooks.
+sudo rm -f /etc/pacman.d/hooks/zfs-kernel-guard.hook /etc/pacman.d/hooks/zfs-fallback-kernel.hook
 
 monarchy_log "ARC cap"
 # Upstream's default zfs_arc_max is all of RAM. On a desktop the ARC then holds

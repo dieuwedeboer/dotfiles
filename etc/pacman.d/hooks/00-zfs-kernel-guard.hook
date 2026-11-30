@@ -1,5 +1,11 @@
 # Refuse a kernel the root pool cannot be imported by. ADR 0008.
-# Sorts before zfs-snapshot.hook, so a refused transaction takes no snapshot.
+# pacman runs a transaction's PreTransaction hooks in filename order, and an
+# abort stops only the hooks after it. 00- puts this ahead of
+# 60-mkinitcpio-remove and 71-dkms-remove, which delete every upgraded
+# kernel's vmlinuz, initramfs and preset and its DKMS modules: named
+# zfs-kernel-guard.hook it ran after them, and a refused 7.3 upgrade left
+# /boot with no kernel to boot. Also ahead of zfs-snapshot.hook, so a refused
+# transaction takes no snapshot.
 [Trigger]
 Operation = Install
 Operation = Upgrade

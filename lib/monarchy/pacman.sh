@@ -275,11 +275,53 @@ monarchy_hyprland_hold_set() {
     printf '%s\n' "$names" | paste -sd' ' -
 }
 
+# The Linux-Maximum of the installed zfs-dkms: the newest kernel series its
+# module builds for.
+monarchy_zfs_dkms_max() {
+    local meta
+    for meta in "${MONARCHY_ZFS_SRC:-/usr/src}"/zfs-*/META; do
+        [ -f "$meta" ] || continue
+        awk -F': *' '$1 == "Linux-Maximum" { print $2; exit }' "$meta"
+        return 0
+    done
+}
+
+# Kernels that would come up unable to import the root pool. A kernel with
+# its own packaged module (<kernel>-zfs) is pinned to it by that package; one
+# without depends on zfs-dkms, and is held while the repo's build of it is a
+# newer series than zfs-dkms supports. 00-zfs-kernel-guard.hook would refuse
+# the upgrade anyway, but it refuses the whole transaction; holding the one
+# kernel lets everything else through. ADR 0008. Released by the first run
+# after a zfs-dkms that supports the series is installed.
+monarchy_zfs_kernel_hold_set() {
+    local max kernel repo series held=()
+    max=$(monarchy_zfs_dkms_max)
+    [ -n "$max" ] || return 0
+    for kernel in $(pacman -Qqo /usr/lib/modules/*/vmlinuz 2>/dev/null | sort -u); do
+        monarchy_pkg_installed "$kernel-zfs" && continue
+        repo=$(monarchy_repo_pkg_version "$kernel")
+        [ -n "$repo" ] || continue
+        series=$(printf '%s\n' "$repo" | cut -d. -f1,2)
+        [ "$(printf '%s\n%s\n' "$series" "$max" | sort -V | tail -1)" = "$max" ] && continue
+        held+=("$kernel")
+        monarchy_pkg_installed "$kernel-headers" && held+=("$kernel-headers")
+    done
+    [ "${#held[@]}" -eq 0 ] || printf '%s\n' "${held[*]}"
+}
+
+# Everything the hold block holds: Hyprland's set and the kernels'.
+monarchy_hold_set() {
+    local hypr kernels
+    hypr=$(monarchy_hyprland_hold_set) || return 1
+    kernels=$(monarchy_zfs_kernel_hold_set) || return 1
+    printf '%s %s\n' "$hypr" "$kernels" | xargs
+}
+
 monarchy_apply_hyprland_hold() {
     local conf=${MONARCHY_PACMAN_CONF:-/etc/pacman.conf} names tmp
     grep -qx '\[options\]' "$conf" || monarchy_die "$conf has no [options] section"
-    names=$(monarchy_hyprland_hold_set) \
-        || monarchy_die "could not work out what to hold with hyprland; $conf left as it is"
+    names=$(monarchy_hold_set) \
+        || monarchy_die "could not work out what to hold; $conf left as it is"
     tmp=$(mktemp)
     monarchy_pacman_conf_with_hold "$conf" "$names" >"$tmp"
     if cmp -s "$tmp" "$conf"; then
@@ -290,19 +332,19 @@ monarchy_apply_hyprland_hold() {
     rm -f "$tmp"
     monarchy_preserve_pacman_conf
     if [ -n "$names" ]; then
-        monarchy_changed "held $names: omarchy-hyprland-titlebars pins hyprland $(monarchy_titlebars_hyprland_pin)"
+        monarchy_changed "held $names (hyprland: the titlebars plugin's pin; kernels: zfs-dkms supports up to $(monarchy_zfs_dkms_max))"
     else
-        monarchy_changed "released the hyprland hold; omarchy-hyprland-titlebars matches the repo again"
+        monarchy_changed "released the hold; nothing needs holding"
     fi
 }
 
 monarchy_assert_hyprland_hold() {
     local conf=${MONARCHY_PACMAN_CONF:-/etc/pacman.conf}
     local names
-    names=$(monarchy_hyprland_hold_set) \
-        || monarchy_die "could not work out what to hold with hyprland"
+    names=$(monarchy_hold_set) \
+        || monarchy_die "could not work out what to hold"
     monarchy_pacman_conf_with_hold "$conf" "$names" | cmp -s - "$conf" \
-        || monarchy_die "the hyprland hold in $conf does not match what omarchy-hyprland-titlebars needs"
+        || monarchy_die "the hold in $conf does not match what needs holding: $names"
 }
 
 monarchy_nvidia_keep_chwd() {

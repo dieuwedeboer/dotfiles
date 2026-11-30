@@ -18,6 +18,8 @@ source "$LIB/pacman.sh"
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
+# No zfs-dkms: the kernel half of the hold block stays out of these cases.
+export MONARCHY_ZFS_SRC="$WORK/no-zfs"
 
 conf=$WORK/pacman.conf
 cat >"$conf" <<'EOF'

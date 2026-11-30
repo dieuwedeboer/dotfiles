@@ -36,15 +36,26 @@ always there. The hooks below make the failure rare and keep the fallback.
 `lib/zfs-kernel.sh`, installed as `/usr/local/lib/monarchy/zfs-kernel`, run by
 three pacman hooks from `etc/pacman.d/hooks`:
 
-- `zfs-kernel-guard.hook`, before the transaction, aborts it when an incoming
+- `00-zfs-kernel-guard.hook`, before the transaction, aborts it when an incoming
   kernel has no packaged ZFS module and is newer than the `Linux-Maximum` of
   the `zfs-dkms` that will be installed. It sorts before `zfs-snapshot.hook`,
-  so a refused transaction takes no snapshot.
-- `zfs-fallback-kernel.hook`, before a removal, aborts it when the removal
+  so a refused transaction takes no snapshot, and before
+  `60-mkinitcpio-remove` and `71-dkms-remove`, which delete the upgraded
+  kernels' boot images and DKMS modules before the new ones land. Named
+  without the `00-` until 1 December 2026, it ran after them, and a refused
+  upgrade left `/boot` with no kernel.
+- `00-zfs-fallback-kernel.hook`, before a removal, aborts it when the removal
   would leave no kernel with a packaged ZFS module.
 - `95-zfs-initramfs.hook`, after mkinitcpio, warns when any kernel's initramfs
   has no `zfs.ko`. That catches a DKMS build that fails inside a series
   OpenZFS claims to support. It cannot abort; it says to choose another kernel.
+
+A kernel with no packaged ZFS module is also held in `pacman.conf`
+(`monarchy_zfs_kernel_hold_set`, in the same `monarchy-hold` block as
+Hyprland, ADR 0012) while the repo's build of it is a newer series than the
+installed `zfs-dkms` supports. The guard would refuse that upgrade, but it
+refuses the whole transaction; the hold lets everything else through and
+lifts itself on the first run after `zfs-dkms` catches up.
 
 Monarchy's guards run `monarchy_require_fallback_kernel` in place of
 `monarchy_refuse_kernel_swap`, for a box that lost its fallback some way the
