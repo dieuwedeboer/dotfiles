@@ -44,6 +44,12 @@ monarchy_wrap_stub_for() {
         omarchy-migrate)
             printf '%s\n' "$monarchy_lib_dir/stubs/wrap-migrate.sh"
             ;;
+        omarchy-boot-rebuild)
+            printf '%s\n' "$monarchy_lib_dir/stubs/alias-limine-mkinitcpio.sh"
+            ;;
+        omarchy-boot-backend|omarchy-update-analyze-logs)
+            printf '%s\n' "$monarchy_lib_dir/stubs/wrap-passthrough.sh"
+            ;;
         *)
             monarchy_die "no wrap stub for $name"
             ;;

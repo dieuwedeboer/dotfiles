@@ -19,3 +19,12 @@
 # which bin.deny blocks. It acts only on a Limine resume drop-in and the
 # omarchy_resume mkinitcpio hook, and this host has neither.
 1792965062.sh
+
+# Raises ttm.pages_limit through omarchy-apply-gpu-memory and
+# omarchy-boot-cmdline, both denied: they write Limine or /etc/cmdline.d
+# drop-ins, and this host's command line is org.zfsbootmenu:commandline. The
+# APU test also matches discrete AMD cards, such as this desktop's RX 9060 XT.
+1794855305.sh
+
+# The Intel counterpart of 1794855305, through the same denied commands.
+1795354093.sh

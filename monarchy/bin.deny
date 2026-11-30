@@ -1,6 +1,9 @@
+omarchy-apply-gpu-memory
 omarchy-apply-hardware
 omarchy-apply-pacman
 omarchy-apply-system
+omarchy-boot-cmdline
+omarchy-boot-switch
 omarchy-channel-set
 omarchy-dev-link
 omarchy-dev-unlink
@@ -17,4 +20,5 @@ omarchy-setup-direct-boot
 omarchy-system-factory-reset
 omarchy-system-factory-reset-finish
 omarchy-update-pacman-guard
+omarchy-update-qualcomm-device-trees
 omarchy-upgrade-to-quattro

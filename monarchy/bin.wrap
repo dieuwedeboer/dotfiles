@@ -1,5 +1,7 @@
 omarchy-agent-usage-update
 omarchy-battery-status
+omarchy-boot-backend
+omarchy-boot-rebuild
 omarchy-disk-speedtest
 omarchy-display-text-size
 omarchy-keyboard-toprow
@@ -11,6 +13,7 @@ omarchy-refresh-sddm
 omarchy-snapshot
 omarchy-sudo-passwordless
 omarchy-update
+omarchy-update-analyze-logs
 omarchy-version
 omarchy-version-branch
 omarchy-version-channel

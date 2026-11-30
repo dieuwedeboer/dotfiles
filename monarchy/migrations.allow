@@ -49,3 +49,52 @@
 # vconsole.conf out of FILES. /etc/mkinitcpio.conf.d is empty here, so it exits
 # before rebuilding; were it to run, limine-mkinitcpio is the mkinitcpio -P alias.
 1791621765.sh
+
+# ARM only (omarchy-hw-aarch64); exits before pacman -S on x86_64.
+1792274968.sh
+
+# Acts only on /etc/mkinitcpio.conf.d/apple-t2.conf (a T2 Mac) or its own
+# rebuild marker; neither exists here. Its rebuild falls back to mkinitcpio -P.
+1793464570.sh
+
+# Needs nvidia-open-dkms with linux-omarchy as the only kernel. Every box keeps
+# linux-cachyos beside it (ADR 0008), so the pkgbase check never matches.
+1793685083.sh
+
+# Snapdragon with an Omarchy-written UKI device tree list only; exits before
+# calling the denied omarchy-update-qualcomm-device-trees.
+1793989240.sh
+
+# Snapdragon only; exits before touching mkinitcpio.
+1794060269.sh
+
+# Nautilus to Files (folio). pacman -Rc --print names only nautilus,
+# nautilus-python and sushi here, and -Sw/-Rn/omarchy-pkg-add take folio from
+# [omarchy]. Wanted: Files replaces Nautilus, Strata and Flea.
+1794330979.sh
+
+# N1x only; exits before writing a mkinitcpio drop-in.
+1794674229.sh
+
+# Acts only when [arch-mact2] is in pacman.conf (a T2 Mac); no box has it.
+1794859637.sh
+
+# Deletes EFI entries labelled exactly "Omarchy", which only the denied
+# omarchy-setup-direct-boot creates. rEFInd's entry is never touched.
+1795081508.sh
+
+# Snapdragon X only; exits before the omarchy-boot-rebuild wrap.
+1795274792.sh
+
+# ZBook Ultra G3a 16 only (the household ZBook is a 14u G6). Were it to run,
+# omarchy-boot-cmdline is denied and stops it, which is visible, not silent.
+1795285870.sh
+
+# Same gate as 1795285870.
+1795348551.sh
+
+# Dell XPS with the N1x haptic touchpad only.
+1795604021.sh
+
+# Snapdragon ASUS Zenbook A16 only.
+1795725833.sh
