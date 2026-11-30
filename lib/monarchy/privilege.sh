@@ -32,15 +32,18 @@ monarchy_root_available() {
 # already holds it (omarchy-update execs monarchy-update) uses the outer one.
 monarchy_root_start() {
     local token start_time line status
+    local -a helper
     [ -z "${MONARCHY_ROOT_SOCK:-}" ] || return 0
     token=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
     start_time=$(sed 's/.*) //' "/proc/$$/stat" | cut -d' ' -f20)
+    helper=("$MONARCHY_ROOT_HELPER" --lifeline "$$" --start-time "$start_time")
+    # The dialog matches a label to the command line pkexec shows, whole.
     if command -v omarchy-shell >/dev/null 2>&1; then
-        omarchy-shell omarchy.polkit expect "$MONARCHY_ROOT_HELPER" "$MONARCHY_ROOT_LABEL" \
+        omarchy-shell omarchy.polkit expect "${helper[*]}" "$MONARCHY_ROOT_LABEL" \
             >/dev/null 2>&1 || true
     fi
     coproc MONARCHY_ROOT_CO {
-        exec pkexec "$MONARCHY_ROOT_HELPER" --lifeline "$$" --start-time "$start_time"
+        exec pkexec "${helper[@]}"
     }
     printf '%s\n' "$token" >&"${MONARCHY_ROOT_CO[1]}"
     if ! IFS= read -r -t 600 line <&"${MONARCHY_ROOT_CO[0]}" || [ "${line#ready }" = "$line" ]; then
