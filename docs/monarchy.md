@@ -560,7 +560,7 @@ Switch user is Super+Ctrl+U in both places: the System menu / Hyprland bind (ses
 
 No autologin. ZFS passphrase is at ZBM. User password is at the greeter.
 
-Mime: do not copy Omarchy `mimeapps.list` into `~/.config`. Hyprland takes Files (`folio`) as `inode/directory` from Omarchy's own list in `/usr/share/applications`. Plasma keeps Dolphin as `inode/directory`. Keep all KDE packages.
+Mime: do not copy Omarchy `mimeapps.list` into `~/.config`. Hyprland takes Files (`folio`) and Omarchy's other defaults from `/usr/local/share/applications/hyprland-mimeapps.list`, which Monarchy installs from upstream's list; the system-wide `/usr/share/applications/mimeapps.list` 4.6 ships is skipped, because Plasma reads it too. Plasma keeps Dolphin as `inode/directory`. Keep all KDE packages.
 
 Both portals are installed. Selection is session-scoped via `XDG_CURRENT_DESKTOP`. Plasma uses the existing kde portal. Omarchy uses `/usr/share/xdg-desktop-portal/hyprland-portals.conf` (`default=hyprland;gtk`). Do not set those env vars in a systemd user environment that would leak into Plasma.
 

@@ -39,8 +39,11 @@ etc/sddm.conf.d/10-wayland.conf
 # replacement pointing at the working prefix.
 etc/profile.d/omarchy.sh
 
-# Family box: Plasma keeps Dolphin as inode/directory.
-usr/share/omarchy/default/applications/mimeapps.list
+# Family box: Plasma keeps Dolphin as inode/directory. From 4.6 upstream puts
+# its defaults in the system-wide list, which every desktop reads; Monarchy
+# installs the same file for Hyprland alone (monarchy_install_hyprland_mime).
+# The copy under default/ stays: nothing in 4.6 copies it anywhere.
+usr/share/applications/mimeapps.list
 
 # CachyOS owns zram and the session desktop file is monarchy/omarchy.desktop.
 usr/share/omarchy/default/systemd/zram-generator.conf.d/90-omarchy.conf

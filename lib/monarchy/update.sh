@@ -237,6 +237,7 @@ monarchy_settings_check() { monarchy_assert_settings_assets; }
 
 monarchy_settings_apply() {
     monarchy_install_settings
+    monarchy_install_hyprland_mime
     monarchy_run_omarchy_config
 }
 

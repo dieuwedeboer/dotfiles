@@ -162,3 +162,18 @@ monarchy_enable_user_units() {
         monarchy_seed_user_unit "$unit"
     done
 }
+
+# Omarchy's default applications, for Hyprland only. Upstream installs them as
+# /usr/share/applications/mimeapps.list, which Plasma reads too; settings.skip
+# drops that, and this puts the same file where only a session whose
+# XDG_CURRENT_DESKTOP is Hyprland looks. An account's own lists still win.
+monarchy_install_hyprland_mime() {
+    local src="$MONARCHY_SRC/default/applications/mimeapps.list"
+    local dest=/usr/local/share/applications/hyprland-mimeapps.list
+    [ -f "$src" ] || { monarchy_trace "no $src; Hyprland keeps the desktop's defaults"; return 0; }
+    if monarchy_install_if_changed 644 "$src" "$dest"; then
+        monarchy_changed "installed $dest from Omarchy's defaults"
+    else
+        monarchy_trace "$dest already current"
+    fi
+}
