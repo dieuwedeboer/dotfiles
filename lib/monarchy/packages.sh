@@ -46,6 +46,31 @@ monarchy_replaces_installed() {
     return 1
 }
 
+# Drop from the named array the packages monarchy/packages.after-migration
+# leaves to a migration this account has not run yet. omarchy-migrate runs
+# after leaves, from monarchy_after_omarchy_update, and installs them itself.
+monarchy_defer_to_migrations() {
+    local -n _pkgs=$1
+    local list="$MONARCHY_MISC/packages.after-migration"
+    local state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/migrations"
+    local pkg migration kept=() p deferred
+    [ -f "$list" ] || return 0
+    for p in "${_pkgs[@]}"; do
+        deferred=
+        while read -r pkg migration; do
+            [ "$pkg" = "$p" ] || continue
+            [ -e "$state/$migration" ] && continue
+            deferred=$migration
+        done < <(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$list")
+        if [ -n "$deferred" ]; then
+            monarchy_trace "$p waits for migration $deferred, which installs it"
+        else
+            kept+=("$p")
+        fi
+    done
+    _pkgs=("${kept[@]}")
+}
+
 monarchy_install_packages() {
     if [ "${MONARCHY_NO_PACKAGES:-0}" = 1 ]; then
         monarchy_trace "skipping packages (--no-packages)"
@@ -74,6 +99,8 @@ monarchy_install_packages() {
     fi
 
     monarchy_refuse_partial_upgrade
+
+    monarchy_defer_to_migrations pkgs
 
     # pacman -T follows Provides (neovim satisfies nvim) in one query.
     local -a need=()

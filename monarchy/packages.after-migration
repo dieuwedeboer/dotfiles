@@ -1,0 +1,8 @@
+# Omarchy base packages that leaves leave to an Omarchy migration until that
+# migration has run: the migration clears the way first, and installing the
+# package ahead of it fails the transaction. One "package migration" per row.
+
+# Files owns org.freedesktop.FileManager1.service, as Nautilus does, and
+# declares no conflict pacman could resolve. 1794330979 removes Nautilus and
+# its extensions, then installs folio.
+folio 1794330979.sh
