@@ -280,16 +280,16 @@ EOF
 games_ensure_records() {
     local src=$LIB_DIR/steam-records.sh unit
     if ! monarchy_sudo cmp -s "$src" "$GAMES_RECORDS_BIN"; then
-        monarchy_sudo install -Dm755 "$src" "$GAMES_RECORDS_BIN"
+        monarchy_sudo install -Dm755 "$src" "$GAMES_RECORDS_BIN" || return 1
         monarchy_changed "installed $GAMES_RECORDS_BIN"
     fi
     for unit in service path; do
         if ! "games_records_$unit" | monarchy_sudo cmp -s - "$GAMES_USER_UNIT_DIR/$GAMES_RECORDS_UNIT.$unit"; then
-            "games_records_$unit" | monarchy_sudo install -Dm644 /dev/stdin "$GAMES_USER_UNIT_DIR/$GAMES_RECORDS_UNIT.$unit"
+            "games_records_$unit" | monarchy_sudo install -Dm644 /dev/stdin "$GAMES_USER_UNIT_DIR/$GAMES_RECORDS_UNIT.$unit" || return 1
             monarchy_changed "wrote $GAMES_RECORDS_UNIT.$unit; it runs from each player's next login"
         fi
         if [ "$(systemctl --global is-enabled "$GAMES_RECORDS_UNIT.$unit" 2>/dev/null)" != enabled ]; then
-            monarchy_sudo systemctl --global enable "$GAMES_RECORDS_UNIT.$unit" >/dev/null 2>&1
+            monarchy_sudo systemctl --global enable "$GAMES_RECORDS_UNIT.$unit" >/dev/null 2>&1 || return 1
             monarchy_changed "enabled $GAMES_RECORDS_UNIT.$unit for every account"
         fi
     done
