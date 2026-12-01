@@ -14,6 +14,7 @@ omarchy-provision-hardware
 omarchy-provision-owner
 omarchy-refresh-limine
 omarchy-refresh-pacman
+omarchy-region-set
 omarchy-reinstall
 omarchy-reinstall-pkgs
 omarchy-setup-direct-boot

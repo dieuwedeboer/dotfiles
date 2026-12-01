@@ -140,6 +140,8 @@ Denied in 4.6: `omarchy-boot-switch` (moves the machine to systemd-boot by rewri
 
 `omarchy-refresh-pacman` stays in `bin.deny`. Its contract is "replace pacman.conf". Redirecting it to `--update` would hide that.
 
+`omarchy-region-set` (4.6.0rc2) is denied with it: switching edition ends in `omarchy-refresh-pacman` and a full `omarchy-update`, and the household is on the global edition.
+
 Commands that call upstream's `omarchy_security_require_source_root` are copied into the overlay rather than linked, because the check refuses a command whose real path is not `$OMARCHY_PATH/bin/<name>`. `omarchy-update` itself runs from `/usr/local/share/omarchy-update` (ADR 0003, amendment).
 
 `monarchy_check_bin_hazards` greps the package `bin/` for the things that actually brick this host — `limine-entry-tool`, `limine-mkinitcpio`, `limine-install`, `limine-snapper`, `omarchy-refresh-pacman`, `use_omarchy_pacman_config`, a `pacman-*.conf`, `zroot/ROOT`, `/etc/pam.d/zfs-key`, or a `snapper` invocation — and fails on any hit that is neither denied nor wrapped. Same shape as `monarchy_check_migrations`.
