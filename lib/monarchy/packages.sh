@@ -115,6 +115,12 @@ monarchy_install_packages() {
         local -a swap=() rest=()
         local pkg
         for pkg in "${need[@]}"; do
+            # Hyprland cannot go back to the version it pins, so the plugin
+            # waits until [omarchy] rebuilds it against what the repo ships.
+            if [ "$pkg" = omarchy-hyprland-titlebars ] && monarchy_titlebars_pin_stale; then
+                monarchy_skipped "omarchy-hyprland-titlebars: it pins hyprland $(monarchy_titlebars_hyprland_pin), the repo has $(monarchy_repo_pkg_version hyprland)"
+                continue
+            fi
             if monarchy_replaces_installed "$pkg"; then swap+=("$pkg"); else rest+=("$pkg"); fi
         done
         if [ "${#swap[@]}" -gt 0 ]; then

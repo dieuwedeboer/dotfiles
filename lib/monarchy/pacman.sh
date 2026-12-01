@@ -230,8 +230,8 @@ monarchy_titlebars_hyprland_pin() {
         | head -1
 }
 
-monarchy_hyprland_hold_wanted() {
-    monarchy_pkg_installed omarchy-hyprland-titlebars || return 1
+# Whether the repo's Hyprland is not the one [omarchy]'s plugin pins.
+monarchy_titlebars_pin_stale() {
     local pin repo
     pin=$(monarchy_titlebars_hyprland_pin)
     repo=$(monarchy_repo_pkg_version hyprland)
@@ -241,6 +241,11 @@ monarchy_hyprland_hold_wanted() {
         *-*) [ "$repo" != "$pin" ] ;;
         *) [ "${repo%-*}" != "$pin" ] ;;
     esac
+}
+
+monarchy_hyprland_hold_wanted() {
+    monarchy_pkg_installed omarchy-hyprland-titlebars || return 1
+    monarchy_titlebars_pin_stale
 }
 
 # $1 with the hold block removed, then put back under [options] holding $2,
