@@ -10,6 +10,8 @@ set -e
 # =========================================================================
 # Scope of THIS script (2026-07-08 rewrite):
 #   - Install + enable Tuxedo Control Center (tccd) for the EC fan curve.
+#   - Keep tccd running, and give its profile enough cooling (Cool fans,
+#     no turbo) to stay clear of the 100 C thermal cutoff.
 #   - Patch TCC persistence quirks (profile + keyboard backlight).
 # What this script deliberately does NOT do (see Lessons learned below):
 #   - Touch the kernel cmdline.
@@ -22,9 +24,9 @@ set -e
 #   1. SetTempProfileById (TCC GUI dbus call) is temporary — it updates
 #      tccd's in-memory stateMap but not /etc/tcc/settings. On reboot
 #      tccd reads the persisted stateMap, sees the old profile, and
-#      activates that instead. We directly edit the custom profile's
-#      fanProfile in /etc/tcc/profiles to "Quiet" so the persisted
-#      profile uses the Quiet fan curve.
+#      activates that instead. We directly edit the custom profile in
+#      /etc/tcc/profiles (Cool fan curve, turbo off; see the cooling note
+#      below) so the persisted profile is the one that applies.
 #   2. Keyboard backlight colour changes made via the TCC GUI update
 #      tccd's in-memory settings but are only flushed to disk on clean
 #      exit. If tccd is killed abruptly, the changes are lost. We sync
@@ -210,6 +212,21 @@ else
     exit 1
 fi
 
+# -------------------------------------------------------------------------
+# tccd drives the fans (tuxedo-io); without it the EC's own curve is all
+# there is. Restarted if it ever dies, so a crash does not leave the fans to
+# the EC for the rest of the session.
+# -------------------------------------------------------------------------
+TCCD_DROPIN=/etc/systemd/system/tccd.service.d/10-monarchy-restart.conf
+TCCD_DROPIN_BODY='[Service]
+Restart=always
+RestartSec=2'
+if [ "$(cat "$TCCD_DROPIN" 2>/dev/null)" != "$TCCD_DROPIN_BODY" ]; then
+    printf '%s\n' "$TCCD_DROPIN_BODY" | sudo install -Dm644 /dev/stdin "$TCCD_DROPIN"
+    sudo systemctl daemon-reload
+    echo "  tccd now restarts if it dies"
+fi
+
 if ! systemctl is-enabled tccd &> /dev/null; then
     sudo systemctl enable --now tccd
     echo "  enabled tccd"
@@ -220,45 +237,48 @@ fi
 # -------------------------------------------------------------------------
 # TCC profile + keyboard backlight persistence (see header for why these
 # edits are done manually instead of via the TCC GUI dbus API).
+#
+# Cooling (2026-12-01). The i7-4810MQ throttles on its thermal limit even at
+# light load (32,656 package throttle events in 34 minutes on a desktop
+# session), and Minecraft took it to the 100 C critical point, where the
+# board cut power with nothing in the journal. tccd was running and following
+# its curve. So the profile cools harder than it did:
+#   - fanProfile Cool, not Quiet: 85% at 85 C instead of 70%, 95% at 90 C.
+#   - noTurbo: the CPU stays at its 2.8 GHz base instead of boosting to
+#     3.8 GHz. Most of the heat is in the boost; Minecraft is GPU-bound on
+#     the 970M. Revisit after the heatsink is cleaned and repasted.
 # -------------------------------------------------------------------------
 TCC_SETTINGS=/etc/tcc/settings
 TCC_PROFILES=/etc/tcc/profiles
+TCC_PROFILE_ID=__default_custom_profile__
+# jq's own $id, not the shell's.
+# shellcheck disable=SC2016
+TCC_PROFILE_EDIT='map(if .id == $id then .fan.fanProfile = "Cool" | .cpu.noTurbo = true else . end)'
 
-# Stop tccd before editing config files so it doesn't overwrite our
-# changes on exit.
-sudo systemctl stop tccd
-
-# 1. Set custom profile fanProfile to "Quiet"
+new_profiles=""
 if [ -f "$TCC_PROFILES" ] && sudo jq empty "$TCC_PROFILES" 2>/dev/null; then
-    CURRENT_FAN=$(sudo jq -r '.[0].fan.fanProfile // empty' "$TCC_PROFILES")
-    if [ "$CURRENT_FAN" = "Quiet" ]; then
-        say "  Custom profile fanProfile already 'Quiet' — no change"
+    if ! sudo jq -e --arg id "$TCC_PROFILE_ID" 'any(.[]; .id == $id)' "$TCC_PROFILES" >/dev/null; then
+        echo "  WARNING: no $TCC_PROFILE_ID in $TCC_PROFILES — skipping the cooling profile"
+    elif ! sudo jq -e --arg id "$TCC_PROFILE_ID" "$TCC_PROFILE_EDIT == ." "$TCC_PROFILES" >/dev/null; then
+        new_profiles=$(sudo jq --arg id "$TCC_PROFILE_ID" "$TCC_PROFILE_EDIT" "$TCC_PROFILES")
     else
-        echo "  Updating custom profile fanProfile: '$CURRENT_FAN' → 'Quiet'"
-        profile_changed=1
-        sudo jq '.[0].fan.fanProfile = "Quiet"' "$TCC_PROFILES" | sudo tee "${TCC_PROFILES}.tmp" > /dev/null && sudo mv "${TCC_PROFILES}.tmp" "$TCC_PROFILES"
+        say "  TCC profile already Cool fans, no turbo"
     fi
 else
-    echo "  WARNING: $TCC_PROFILES missing or invalid — skipping profile fix"
+    echo "  WARNING: $TCC_PROFILES missing or invalid — skipping the cooling profile"
 fi
 
-# 2. Sync live keyboard backlight states from sysfs to the TCC settings
-# file. tccd is stopped, so its dbus interface is unavailable; the
-# sysfs nodes under /sys/class/leds/rgb:kbd_backlight/ are the live
-# source of truth for the current keyboard colour.
+# Live keyboard backlight states from sysfs, the source of truth for the
+# current keyboard colour.
+new_settings=""
 if [ -r /sys/class/leds/rgb:kbd_backlight/multi_intensity ]; then
     KBD_BRIGHTNESS=$(cat /sys/class/leds/rgb:kbd_backlight/brightness 2>/dev/null || echo 0)
-    KBD_RED=$(cat /sys/class/leds/rgb:kbd_backlight/multi_intensity 2>/dev/null | awk '{print $1}' || echo 0)
-    KBD_GREEN=$(cat /sys/class/leds/rgb:kbd_backlight/multi_intensity 2>/dev/null | awk '{print $2}' || echo 0)
-    KBD_BLUE=$(cat /sys/class/leds/rgb:kbd_backlight/multi_intensity 2>/dev/null | awk '{print $3}' || echo 0)
-
-    LIVE_KBD="[{\"mode\":0,\"brightness\":${KBD_BRIGHTNESS},\"red\":${KBD_RED},\"green\":${KBD_GREEN},\"blue\":${KBD_BLUE}},{\"mode\":0,\"brightness\":${KBD_BRIGHTNESS},\"red\":${KBD_RED},\"green\":${KBD_GREEN},\"blue\":${KBD_BLUE}},{\"mode\":0,\"brightness\":${KBD_BRIGHTNESS},\"red\":${KBD_RED},\"green\":${KBD_GREEN},\"blue\":${KBD_BLUE}}]"
-
+    read -r KBD_RED KBD_GREEN KBD_BLUE < /sys/class/leds/rgb:kbd_backlight/multi_intensity
+    KBD_STATE="{\"mode\":0,\"brightness\":${KBD_BRIGHTNESS},\"red\":${KBD_RED:-0},\"green\":${KBD_GREEN:-0},\"blue\":${KBD_BLUE:-0}}"
+    LIVE_KBD="[${KBD_STATE},${KBD_STATE},${KBD_STATE}]"
     DISK_KBD=$(sudo jq -c '.keyboardBacklightStates // empty' "$TCC_SETTINGS" 2>/dev/null)
     if [ "$LIVE_KBD" != "$DISK_KBD" ]; then
-        echo "  Syncing keyboard backlight states (sysfs → settings file)"
-        echo "    sysfs: R=$KBD_RED G=$KBD_GREEN B=$KBD_BLUE brightness=$KBD_BRIGHTNESS"
-        sudo jq '.keyboardBacklightStates = '"$LIVE_KBD" "$TCC_SETTINGS" | sudo tee "${TCC_SETTINGS}.tmp" > /dev/null && sudo mv "${TCC_SETTINGS}.tmp" "$TCC_SETTINGS"
+        new_settings=$(sudo jq ".keyboardBacklightStates = $LIVE_KBD" "$TCC_SETTINGS")
     else
         say "  Keyboard backlight states already in sync"
     fi
@@ -266,10 +286,26 @@ else
     say "  rgb:kbd_backlight sysfs not present — skipping keyboard backlight sync"
 fi
 
-# Restart tccd to apply the updated config
-sudo systemctl start tccd
+# tccd writes both files on exit, so it is stopped around the edit, and only
+# when there is one: while it is stopped only the EC drives the fans.
+if [ -n "$new_profiles$new_settings" ]; then
+    sudo systemctl stop tccd
+    if [ -n "$new_profiles" ]; then
+        printf '%s\n' "$new_profiles" | sudo install -m 644 /dev/stdin "$TCC_PROFILES"
+        echo "  TCC profile: Cool fans, turbo off (thermal shutdowns under load)"
+    fi
+    if [ -n "$new_settings" ]; then
+        printf '%s\n' "$new_settings" | sudo install -m 644 /dev/stdin "$TCC_SETTINGS"
+        echo "  Synced keyboard backlight states (sysfs → settings file)"
+    fi
+    sudo systemctl start tccd
+fi
 
-if [ "${profile_changed:-0}" = 1 ]; then
-    echo "  Reboot so tccd applies the profile; then check systemctl status tccd"
-    echo "  and confirm in tuxedo-control-center that fans follow the temp curve."
+if [ -n "$new_profiles" ]; then
+    sleep 3
+    if [ "$(cat /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null)" = 1 ]; then
+        echo "  tccd applied it: turbo is off"
+    else
+        echo "  WARNING: tccd did not turn turbo off; check systemctl status tccd"
+    fi
 fi
