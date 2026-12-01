@@ -15,7 +15,8 @@
 # Proton prefixes stay in each player's own home, so every Steam client keeps
 # its own state and Wine's prefix ownership check never meets another player's
 # prefix. Install records are copied between players through
-# /games/steam/records; see games_ensure_records.
+# /games/steam/records; see games_ensure_records. The shader cache is shared
+# too, through a link like downloading's; see games_ensure_shadercache.
 # /games is laid out so more of steamapps, or another launcher, can move in
 # later.
 #
@@ -29,6 +30,7 @@ GAMES_ROOT=/games
 GAMES_STEAM_COMMON=$GAMES_ROOT/steam/common
 GAMES_STEAM_DOWNLOADING=$GAMES_STEAM_COMMON/.downloading
 GAMES_STEAM_OLD_DOWNLOADING=$GAMES_ROOT/steam/downloading
+GAMES_STEAM_SHADERCACHE=$GAMES_STEAM_COMMON/.shadercache
 GAMES_STEAM_RECORDS=$GAMES_ROOT/steam/records
 GAMES_RECORDS_BIN=${GAMES_RECORDS_BIN:-/usr/local/lib/monarchy/steam-records}
 GAMES_USER_UNIT_DIR=${GAMES_USER_UNIT_DIR:-/etc/systemd/user}
@@ -253,6 +255,51 @@ games_ensure_downloading() {
     monarchy_changed "linked $where into the common mount"
 }
 
+# One shader cache for every player: they share a GPU, the cache is
+# rebuilt on demand, and in a home it would sit in every snapshot. Steam
+# commits downloaded shaders with a rename from downloading, so it lives in
+# the common mount for the same reason downloading does.
+#
+# Whatever the player's shadercache is now, a folder or a link to one
+# somewhere else, its per-game caches move in with their Steam closed. A
+# game whose cache is already shared keeps the shared one, and the leftover
+# stays where it was for the king to delete.
+games_ensure_shadercache() {
+    local user=$1 steamapps=$2 where src entry kept=0 moved=0
+    where=$steamapps/shadercache
+    [ "$(monarchy_sudo readlink "$where" 2>/dev/null)" = common/.shadercache ] && return 0
+    if pgrep -u "$user" -x steam >/dev/null; then
+        monarchy_skipped "$user's Steam is running; their shader cache moves into common at the next apply"
+        return 0
+    fi
+    if [ ! -d "$GAMES_STEAM_SHADERCACHE" ]; then
+        monarchy_sudo install -d -g "$GAMES_GROUP" -m 2775 "$GAMES_STEAM_SHADERCACHE"
+        monarchy_sudo setfacl -d -m u::rwx,g::rwx,o::rx "$GAMES_STEAM_SHADERCACHE"
+        monarchy_changed "created $GAMES_STEAM_SHADERCACHE"
+    fi
+    src=$(monarchy_sudo readlink -f "$where" 2>/dev/null) || src=
+    if [ -n "$src" ] && monarchy_sudo test -d "$src"; then
+        while IFS= read -r -d '' entry; do
+            if monarchy_sudo test -e "$GAMES_STEAM_SHADERCACHE/${entry##*/}"; then
+                kept=$((kept + 1))
+            else
+                monarchy_sudo mv "$entry" "$GAMES_STEAM_SHADERCACHE/" && moved=$((moved + 1))
+            fi
+        done < <(monarchy_sudo find "$src" -mindepth 1 -maxdepth 1 -print0)
+        [ "$moved" -eq 0 ] || monarchy_changed "moved $moved game shader cache(s) from $src into $GAMES_STEAM_SHADERCACHE"
+    fi
+    if monarchy_sudo test -L "$where"; then
+        monarchy_sudo rm -f "$where"
+    elif monarchy_sudo test -d "$where" && ! monarchy_sudo rmdir "$where" 2>/dev/null; then
+        monarchy_skipped "$where still holds $kept game shader cache(s) already shared; delete it with Steam closed, then re-run"
+        return 0
+    fi
+    [ "$kept" -eq 0 ] || [ "$src" = "$where" ] \
+        || monarchy_skipped "$src still holds $kept game shader cache(s) already shared; delete it when no link points there"
+    monarchy_sudo runuser -u "$user" -- ln -s common/.shadercache "$where"
+    monarchy_changed "linked $where into the common mount"
+}
+
 games_ensure_mounts() {
     local user home steamapps path unit
     games_wanted=()
@@ -268,6 +315,7 @@ games_ensure_mounts() {
         case " ${games_wanted[*]} " in
             *" $(systemd-escape --path --suffix=mount "$steamapps/common") "*)
                 games_ensure_downloading "$user" "$steamapps" || true
+                games_ensure_shadercache "$user" "$steamapps"
                 ;;
         esac
     done
