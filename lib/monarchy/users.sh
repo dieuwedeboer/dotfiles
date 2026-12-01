@@ -40,15 +40,6 @@ monarchy_users() {
     done <"$conf"
 }
 
-monarchy_user_role() {
-    local want=$1
-    local user role
-    while read -r user role; do
-        [ "$user" = "$want" ] && { printf '%s\n' "$role"; return 0; }
-    done < <(monarchy_users)
-    printf 'serf\n'
-}
-
 # Roles decide who plays games and who may change what, so an empty users.conf
 # quietly makes every account a serf. With a terminal, ask now. Without one,
 # say so and carry on: an absent file means every account is a serf, which is
