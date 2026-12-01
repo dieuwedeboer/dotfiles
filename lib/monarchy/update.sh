@@ -267,6 +267,7 @@ monarchy_session_check() {
 
 monarchy_session_apply() {
     monarchy_install_omarchy_session
+    monarchy_seed_omarchy_accounts
     monarchy_hide_fcitx5_autostart
 }
 
