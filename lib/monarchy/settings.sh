@@ -138,7 +138,11 @@ monarchy_seed_user_unit() {
         fi
         return 0
     fi
-    if systemctl --user enable --now "$unit" >/dev/null 2>&1; then
+    # Enabled is what counts; starting it now is a courtesy. Over SSH there is
+    # no graphical session for a unit that wants one, so --now fails after the
+    # enable has worked, and the next run would warn again.
+    if systemctl --user enable "$unit" >/dev/null 2>&1; then
+        systemctl --user start "$unit" >/dev/null 2>&1 || true
         monarchy_mark_seeded units "$unit"
         monarchy_changed "enabled $unit"
     else
