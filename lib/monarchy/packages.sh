@@ -3,7 +3,7 @@
 monarchy_filtered_packages() {
     local list="$MONARCHY_SRC/install/omarchy-base.packages"
     [ -f "$list" ] || monarchy_die "missing $list"
-    local pkg
+    local pkg sddm=0
     while read -r pkg; do
         [ -n "$pkg" ] || continue
         case "$pkg" in
@@ -12,8 +12,12 @@ monarchy_filtered_packages() {
         if monarchy_in_list "$pkg" "${MONARCHY_PKG_DENY[@]}"; then
             continue
         fi
+        [ "$pkg" != sddm ] || sddm=1
         printf '%s\n' "$pkg"
     done <"$list"
+    # Monarchy's greeter, whether or not Omarchy still lists it: 4.6.0rc2
+    # moved Omarchy to greetd and dropped sddm from the list.
+    [ "$sddm" = 1 ] || printf 'sddm\n'
 }
 
 # This box's filtered set. The repo kept a copy once, as the list of rows a
