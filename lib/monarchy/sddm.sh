@@ -74,10 +74,11 @@ monarchy_sddm_assert_theme_wins() {
         "effective SDDM Theme.Current is '${current:-<unset>}', expected omarchy (drop-in must sort after kde_settings.conf)"
 }
 
+# The theme's images and metadata, from Omarchy's SDDM theme as 4.6.0rc1
+# shipped it. 4.6.0rc2 moved Omarchy to greetd and stopped shipping the theme,
+# and the multi-user greeter is ours anyway (Main.qml beside it).
 monarchy_sddm_clone_theme() {
-    local src="${OMARCHY_PATH:-$MONARCHY_PATH}/default/sddm/omarchy"
-    [ -d "$src" ] || src="$MONARCHY_SRC/default/sddm/omarchy"
-    printf '%s\n' "$src"
+    printf '%s\n' "$MONARCHY_MISC/sddm/theme"
 }
 
 monarchy_sddm_clone_hypr() {

@@ -155,3 +155,20 @@
 # Repoints [omarchy] from edge to rc only when the rc mirrorlist and the edge
 # Server line are both still the shipped pair. This host tracks stable.
 1788112314.sh
+
+# 4.6.0rc2. Each exits on this hardware before doing anything:
+# ASUS Zenbook A16 (Snapdragon) only.
+1795784805.sh
+# Anduril BlueChip (Snapdragon) only; exits before the omarchy-boot-rebuild wrap.
+1795789868.sh
+# ASUS Zenbook 14 UX3480QA (Snapdragon) only.
+1795791705.sh
+1795860829.sh
+# Razer laptops with linux-omarchy only; the household has none.
+1795792977.sh
+# Needs linux-omarchy to be the only kernel. Every box keeps linux-cachyos
+# beside it (ADR 0008), so the pkgbase check never matches.
+1795818722.sh
+# Rebuilds only where omarchy-boot-backend --managed names a backend; it says
+# none on ZFSBootMenu and rEFInd.
+1796067194.sh

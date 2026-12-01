@@ -65,14 +65,23 @@ package() {
   # this package exists to avoid, so removing it is not optional cleanup.
   rm -f "$pkgdir/.PKGINFO" "$pkgdir/.MTREE" "$pkgdir/.BUILDINFO" "$pkgdir/.INSTALL"
 
-  local rel target
+  local rel target optional
   while read -r rel; do
     case "$rel" in
       ''|\#*) continue ;;
     esac
+    # A leading ? marks a path one channel ships and another has dropped
+    # (ADR 0009): skipped where it is, and not an error where it is not.
+    optional=false
+    if [[ $rel == \?* ]]; then
+      optional=true
+      rel=${rel#\?}
+    fi
     target="$pkgdir/$rel"
     if [[ -e $target || -L $target ]]; then
       rm -rf "$target"
+    elif [[ $optional == true ]]; then
+      continue
     else
       # settings.skip naming a path upstream no longer ships is a silent
       # no-op that would let a hazard back in under a new name.

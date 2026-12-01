@@ -430,6 +430,7 @@ monarchy_settings_owns_skipped() {
     owned=$(pacman -Qlq omarchy-settings-monarchy 2>/dev/null) || return 1
     while read -r rel; do
         case "$rel" in ''|\#*) continue ;; esac
+        rel=${rel#\?}
         grep -qxF -e "/$rel" -e "/$rel/" <<<"$owned" && return 0
     done <"$skip"
     return 1

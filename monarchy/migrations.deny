@@ -28,3 +28,11 @@
 
 # The Intel counterpart of 1794855305, through the same denied commands.
 1795354093.sh
+
+# 4.6.0rc2: Plymouth out for Omarchy's boot splash and SDDM out for greetd,
+# then a rebuild of every boot image. Monarchy keeps Plymouth around zfs in
+# HOOKS (lib/monarchy/splash.sh) and SDDM for its multi-user greeter: rc2's
+# greeter signs in the one account greetd's config names. greetd, sway and
+# seatd still arrive as dependencies of omarchy and stay disabled. Moving to
+# greetd is docs/plans/greetd.md.
+1795834060.sh

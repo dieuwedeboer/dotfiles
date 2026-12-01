@@ -5,6 +5,8 @@
 # Everything not listed here is kept byte-identical to upstream. A path here
 # that upstream no longer ships is a build error, not a no-op: a hazard that
 # reappears under a new name must be reclassified, not silently skipped.
+# A leading ? is the one exception: a path that one channel still ships and
+# another has dropped (ADR 0009), skipped where it is present.
 #
 # /etc/os-release, /etc/nsswitch.conf, /etc/security/faillock.conf,
 # /etc/plymouth/plymouthd.conf and /etc/skel/.bashrc are NOT in this list
@@ -31,9 +33,10 @@ usr/share/omarchy/default/snapper
 etc/mkinitcpio.conf.d
 
 # SDDM. zz-omarchy-sddm.conf has to sort after CachyOS's kde_settings.conf,
-# and these two drop-ins do not.
-etc/sddm.conf.d/10-theme.conf
-etc/sddm.conf.d/10-wayland.conf
+# and these two drop-ins do not. 4.6.0rc2 moved to greetd and dropped them;
+# stable still ships them.
+?etc/sddm.conf.d/10-theme.conf
+?etc/sddm.conf.d/10-wayland.conf
 
 # Stock hardcodes /usr/share/omarchy; monarchy_install_profile_d writes a
 # replacement pointing at the working prefix.

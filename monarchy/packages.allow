@@ -6,3 +6,9 @@
 # Monarchy's greeter. lib/monarchy/sddm.sh configures it and refuses a
 # packages.deny row for it.
 sddm
+
+# 4.6.0rc2's login daemon. A hard dependency of omarchy, so it is installed
+# either way; nothing enables it while 1795834060.sh stays denied, and
+# monarchy_assert_sddm_runtime refuses a display-manager.service that is not
+# SDDM. docs/plans/greetd.md.
+greetd
