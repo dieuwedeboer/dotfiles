@@ -139,6 +139,31 @@ packages_in_sync_db() {
     pacman -Si "$1" &>/dev/null
 }
 
+# linux-omarchy has no packaged ZFS module, only zfs-dkms, and this runs before
+# lib/zfs.sh installs the hooks that refuse a kernel without one. Installed
+# anyway, it is a kernel whose initramfs cannot import the root pool, and
+# ZFSBootMenu boots it by default. So it waits, like the update's hold
+# (ADR 0008), until zfs-dkms is installed and builds for its series.
+packages_drop_unbuildable_kernel() {
+    local -n pkgs=$1
+    local kernel=linux-omarchy max pkg
+    local -a kept=()
+    case " ${pkgs[*]} " in *" $kernel "*) ;; *) return 0 ;; esac
+    max=$(monarchy_zfs_dkms_max)
+    if [ -n "$max" ] && ! monarchy_kernel_beyond_zfs "$kernel" "$max"; then
+        return 0
+    fi
+    for pkg in "${pkgs[@]}"; do
+        case "$pkg" in "$kernel" | "$kernel-headers") ;; *) kept+=("$pkg") ;; esac
+    done
+    pkgs=("${kept[@]}")
+    if [ -n "$max" ]; then
+        monarchy_skipped "$kernel $(monarchy_repo_pkg_version "$kernel"): zfs-dkms builds up to $max; it waits for a zfs-dkms that builds for it"
+    else
+        monarchy_skipped "$kernel: zfs-dkms is not installed yet; the next run installs the kernel"
+    fi
+}
+
 packages_install() {
     local pkg installed
     local -a missing=() unseen=()
@@ -175,6 +200,7 @@ packages_install() {
             monarchy_die "still not in any sync DB: ${unseen[*]}"
         fi
     fi
+    packages_drop_unbuildable_kernel missing
     if [ "${#missing[@]}" -gt 0 ]; then
         monarchy_refuse_partial_upgrade
         monarchy_sudo pacman -S --noconfirm "${missing[@]}"
@@ -205,7 +231,10 @@ packages_install() {
         grep -Fqx "$pkg" <<<"$installed" || missing+=("$pkg")
     done
     if [ "${#missing[@]}" -gt 0 ]; then
-        flatpak install -y "${missing[@]}"
+        # As root: Flatpak's polkit rule lets wheel install system-wide
+        # without asking only in an active local session, and over SSH its
+        # Deploy is refused outright.
+        monarchy_sudo flatpak install -y --system "${missing[@]}"
         monarchy_changed_many installed "flatpak packages" "${missing[@]}"
     fi
 

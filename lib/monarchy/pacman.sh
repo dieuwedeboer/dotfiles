@@ -286,6 +286,17 @@ monarchy_zfs_dkms_max() {
     done
 }
 
+# Whether the repo's build of kernel $1 is a newer series than $2, the
+# Linux-Maximum of zfs-dkms. The epoch goes first: 1:7.3 sorts below 7.2.
+monarchy_kernel_beyond_zfs() {
+    local repo series
+    repo=$(monarchy_repo_pkg_version "$1")
+    [ -n "$repo" ] || return 1
+    repo=${repo#*:}
+    series=$(printf '%s\n' "$repo" | cut -d. -f1,2)
+    [ "$(printf '%s\n%s\n' "$series" "$2" | sort -V | tail -1)" != "$2" ]
+}
+
 # Kernels that would come up unable to import the root pool. A kernel with
 # its own packaged module (<kernel>-zfs) is pinned to it by that package; one
 # without depends on zfs-dkms, and is held while the repo's build of it is a
@@ -294,15 +305,12 @@ monarchy_zfs_dkms_max() {
 # kernel lets everything else through. ADR 0008. Released by the first run
 # after a zfs-dkms that supports the series is installed.
 monarchy_zfs_kernel_hold_set() {
-    local max kernel repo series held=()
+    local max kernel held=()
     max=$(monarchy_zfs_dkms_max)
     [ -n "$max" ] || return 0
     for kernel in $(pacman -Qqo /usr/lib/modules/*/vmlinuz 2>/dev/null | sort -u); do
         monarchy_pkg_installed "$kernel-zfs" && continue
-        repo=$(monarchy_repo_pkg_version "$kernel")
-        [ -n "$repo" ] || continue
-        series=$(printf '%s\n' "$repo" | cut -d. -f1,2)
-        [ "$(printf '%s\n%s\n' "$series" "$max" | sort -V | tail -1)" = "$max" ] && continue
+        monarchy_kernel_beyond_zfs "$kernel" "$max" || continue
         held+=("$kernel")
         monarchy_pkg_installed "$kernel-headers" && held+=("$kernel-headers")
     done

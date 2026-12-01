@@ -86,5 +86,8 @@ stays in `migrations.deny`: it ends by checking a Limine entry with
   only fallback. Moving the fallback to another vendor means installing that
   one first.
 - The hooks land with `lib/zfs.sh` in the household refresh, after
-  `packages_install`. On a fresh box the first `linux-omarchy` install is not
-  checked; the fallback is already there.
+  `packages_install`, so they cannot check the first `linux-omarchy` install.
+  `packages_drop_unbuildable_kernel` does instead: the kernel waits until
+  `zfs-dkms` is installed and builds for its series. On 1 December 2026 a
+  conversion without that check installed 7.3.6 beside a `zfs-dkms` that stops
+  at 7.2, and ZFSBootMenu, with no kernel pinned, would have booted it.

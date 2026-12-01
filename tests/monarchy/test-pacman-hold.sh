@@ -122,4 +122,12 @@ if (UNHELD=1 monarchy_refuse_partial_upgrade) >/dev/null 2>&1; then
     fail "the partial-upgrade guard let a real pending upgrade through"
 fi
 
+# A kernel built only by zfs-dkms boots without its root pool when its series
+# is newer than zfs-dkms supports, so that one is held. [omarchy] gave
+# linux-omarchy an epoch on 1 December 2026, and 1:7.3 sorts below 7.2.
+REPO=1:7.3.6-5
+monarchy_kernel_beyond_zfs linux-omarchy 7.2 || fail "1:7.3.6-5 not held for a zfs-dkms that builds up to 7.2"
+REPO=7.2.15-4
+if monarchy_kernel_beyond_zfs linux-omarchy 7.2; then fail "held 7.2.15 for a zfs-dkms that builds up to 7.2"; fi
+
 echo "pacman hold tests passed"
