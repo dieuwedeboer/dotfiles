@@ -62,17 +62,16 @@ WAKE_NEW = (
     "        onSwitchUserRequested: root.runSwitchUser()\n"
 )
 
-# Anchored on the tail of finishUnlock up to the name of the next function;
-# its opening guard and armBlankTimer's parameters have both changed upstream.
-FINISH_OLD = """    sessionLock.locked = false
-    logEvent("unlocked")
+# Anchored on the last two lines of finishUnlock up to the name of the next
+# function; its opening guard, armBlankTimer's parameters and (4.6.0rc2, with
+# syncSessionLocked) the lines before logEvent have all changed upstream.
+FINISH_OLD = """    logEvent("unlocked")
     runWake()
   }
 
   function armBlankTimer("""
 
-FINISH_NEW = """    sessionLock.locked = false
-    Qt.callLater(function() { root.unlockSettled++ })
+FINISH_NEW = """    Qt.callLater(function() { root.unlockSettled++ })
     logEvent("unlocked")
     runWake()
   }
