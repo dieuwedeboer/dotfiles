@@ -11,9 +11,11 @@
 # Steam's steamapps/common is shared: /games/steam/common is bind-mounted over
 # each player's ~/.local/share/Steam/steamapps/common. Each player's
 # steamapps/downloading is bind-mounted from their own directory under
-# /games/steam/downloading. Manifests, temp files, shader caches and Proton
-# prefixes stay in each player's own home, so every Steam client keeps its own
-# state and Wine's prefix ownership check never meets another player's prefix.
+# /games/steam/downloading. Install records, temp files, shader caches and
+# Proton prefixes stay in each player's own home, so every Steam client keeps
+# its own state and Wine's prefix ownership check never meets another player's
+# prefix. Install records are copied between players through
+# /games/steam/records; see games_ensure_records.
 # /games is laid out so more of steamapps, or another launcher, can move in
 # later.
 #
@@ -26,6 +28,10 @@ GAMES_ROLES="king queen kid"
 GAMES_ROOT=/games
 GAMES_STEAM_COMMON=$GAMES_ROOT/steam/common
 GAMES_STEAM_DOWNLOADING=$GAMES_ROOT/steam/downloading
+GAMES_STEAM_RECORDS=$GAMES_ROOT/steam/records
+GAMES_RECORDS_BIN=${GAMES_RECORDS_BIN:-/usr/local/lib/monarchy/steam-records}
+GAMES_USER_UNIT_DIR=${GAMES_USER_UNIT_DIR:-/etc/systemd/user}
+GAMES_RECORDS_UNIT=monarchy-steam-records
 GAMES_UNIT_DIR=${GAMES_UNIT_DIR:-/etc/systemd/system}
 GAMES_UNIT_MARK="# monarchy: shared Steam game files"
 
@@ -71,7 +77,7 @@ games_ensure_dataset() {
 # Only the paths that are wrong get touched, so a correct tree costs one walk.
 games_ensure_layout() {
     local dir wrong
-    for dir in "$GAMES_ROOT" "$GAMES_ROOT/steam" "$GAMES_STEAM_COMMON" "$GAMES_STEAM_DOWNLOADING"; do
+    for dir in "$GAMES_ROOT" "$GAMES_ROOT/steam" "$GAMES_STEAM_COMMON" "$GAMES_STEAM_DOWNLOADING" "$GAMES_STEAM_RECORDS"; do
         [ -d "$dir" ] || monarchy_sudo mkdir "$dir"
     done
     wrong=$(monarchy_sudo find "$GAMES_ROOT" -xdev ! -type l \
@@ -235,6 +241,60 @@ games_ensure_mounts() {
     done
 }
 
+games_records_service() {
+    cat <<EOF
+$GAMES_UNIT_MARK
+[Unit]
+Description=Share Steam install records with the other players
+Before=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=$GAMES_RECORDS_BIN
+
+[Install]
+WantedBy=graphical-session-pre.target
+EOF
+}
+
+games_records_path() {
+    cat <<EOF
+$GAMES_UNIT_MARK
+[Unit]
+Description=Share Steam install records when they change
+
+[Path]
+PathChanged=%h/.local/share/Steam/steamapps
+Unit=$GAMES_RECORDS_UNIT.service
+
+[Install]
+WantedBy=default.target
+EOF
+}
+
+# A player's Steam with no install record for a game or tool already in
+# common rewrites the whole folder, and a rewritten Proton or runtime breaks
+# the other players' launches. lib/steam-records.sh passes records between
+# players. Enabled globally: a serf runs it too, and it does nothing for
+# anyone outside the games group.
+games_ensure_records() {
+    local src=$LIB_DIR/steam-records.sh unit
+    if ! monarchy_sudo cmp -s "$src" "$GAMES_RECORDS_BIN"; then
+        monarchy_sudo install -Dm755 "$src" "$GAMES_RECORDS_BIN"
+        monarchy_changed "installed $GAMES_RECORDS_BIN"
+    fi
+    for unit in service path; do
+        if ! "games_records_$unit" | monarchy_sudo cmp -s - "$GAMES_USER_UNIT_DIR/$GAMES_RECORDS_UNIT.$unit"; then
+            "games_records_$unit" | monarchy_sudo install -Dm644 /dev/stdin "$GAMES_USER_UNIT_DIR/$GAMES_RECORDS_UNIT.$unit"
+            monarchy_changed "wrote $GAMES_RECORDS_UNIT.$unit; it runs from each player's next login"
+        fi
+        if [ "$(systemctl --global is-enabled "$GAMES_RECORDS_UNIT.$unit" 2>/dev/null)" != enabled ]; then
+            monarchy_sudo systemctl --global enable "$GAMES_RECORDS_UNIT.$unit" >/dev/null 2>&1
+            monarchy_changed "enabled $GAMES_RECORDS_UNIT.$unit for every account"
+        fi
+    done
+}
+
 games_apply_work() {
     # 2 is "no pool", and that path has already recorded its skip. Any other
     # non-zero is a real failure the caller turns into one skip line.
@@ -247,6 +307,7 @@ games_apply_work() {
     mapfile -t players < <(games_players)
     games_ensure_group "${players[@]}"
     games_ensure_mounts "${players[@]}"
+    games_ensure_records
 }
 
 # Nothing later in the run reads /games. An odd layout or a mount that
