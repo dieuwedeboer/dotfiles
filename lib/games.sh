@@ -10,8 +10,8 @@
 #
 # Steam's steamapps/common is shared: /games/steam/common is bind-mounted over
 # each player's ~/.local/share/Steam/steamapps/common. Each player's
-# steamapps/downloading is bind-mounted from their own directory under
-# /games/steam/downloading. Install records, temp files, shader caches and
+# steamapps/downloading is a relative link to common/.downloading/<user>, so
+# it resolves through that same bind mount. Install records, temp files, shader caches and
 # Proton prefixes stay in each player's own home, so every Steam client keeps
 # its own state and Wine's prefix ownership check never meets another player's
 # prefix. Install records are copied between players through
@@ -27,7 +27,8 @@ GAMES_GROUP=games
 GAMES_ROLES="king queen kid"
 GAMES_ROOT=/games
 GAMES_STEAM_COMMON=$GAMES_ROOT/steam/common
-GAMES_STEAM_DOWNLOADING=$GAMES_ROOT/steam/downloading
+GAMES_STEAM_DOWNLOADING=$GAMES_STEAM_COMMON/.downloading
+GAMES_STEAM_OLD_DOWNLOADING=$GAMES_ROOT/steam/downloading
 GAMES_STEAM_RECORDS=$GAMES_ROOT/steam/records
 GAMES_RECORDS_BIN=${GAMES_RECORDS_BIN:-/usr/local/lib/monarchy/steam-records}
 GAMES_USER_UNIT_DIR=${GAMES_USER_UNIT_DIR:-/etc/systemd/user}
@@ -77,7 +78,7 @@ games_ensure_dataset() {
 # Only the paths that are wrong get touched, so a correct tree costs one walk.
 games_ensure_layout() {
     local dir wrong
-    for dir in "$GAMES_ROOT" "$GAMES_ROOT/steam" "$GAMES_STEAM_COMMON" "$GAMES_STEAM_DOWNLOADING" "$GAMES_STEAM_RECORDS"; do
+    for dir in "$GAMES_ROOT" "$GAMES_ROOT/steam" "$GAMES_STEAM_COMMON" "$GAMES_STEAM_RECORDS"; do
         [ -d "$dir" ] || monarchy_sudo mkdir "$dir"
     done
     wrong=$(monarchy_sudo find "$GAMES_ROOT" -xdev ! -type l \
@@ -189,12 +190,71 @@ games_ensure_mount() {
     fi
 }
 
-# common is shared by every player. downloading is Steam's staging for
-# installs and updates, kept off /home so no snapshot holds a half-finished
-# download. Each player gets their own, because two clients staging the same
-# game in one directory would clash.
+# downloading is Steam's staging for installs and updates, kept off /home so
+# no snapshot holds a half-finished download. Each player gets their own,
+# because two clients staging the same game in one directory would clash.
+#
+# It has to sit inside the common bind mount. Steam finishes an install by
+# renaming each file from downloading into common, and the kernel refuses a
+# rename between two mounts even on one filesystem. Steam then falls back to
+# a copy, which fails on a symlink to a directory ("File locked"), and Proton
+# ships those. The link is relative because an absolute /games path would
+# reach the same files through the /games mount, not the bind mount.
+#
+# A player who still has the old separate downloading mount is moved over
+# with their Steam closed: the mount is retired and any staged download moves
+# across, which is a rename on the same dataset.
+games_ensure_downloading() {
+    local user=$1 steamapps=$2 downloads=$GAMES_STEAM_DOWNLOADING/$1 old=$GAMES_STEAM_OLD_DOWNLOADING/$1 where unit
+    where=$steamapps/downloading
+    unit=$(systemd-escape --path --suffix=mount "$where")
+    if [ "$(monarchy_sudo readlink "$where" 2>/dev/null)" = "common/.downloading/$user" ] && [ ! -e "$old" ]; then
+        return 0
+    fi
+    if pgrep -u "$user" -x steam >/dev/null; then
+        monarchy_sudo mountpoint -q "$where" && games_wanted+=("$unit")
+        monarchy_skipped "$user's Steam is running; their downloads move into common at the next apply"
+        return 0
+    fi
+    if [ ! -d "$downloads" ]; then
+        [ -d "$GAMES_STEAM_DOWNLOADING" ] || monarchy_sudo install -d -g "$GAMES_GROUP" -m 2775 "$GAMES_STEAM_DOWNLOADING"
+        monarchy_sudo install -d -o "$user" -g "$GAMES_GROUP" -m 2775 "$downloads"
+        monarchy_sudo setfacl -d -m u::rwx,g::rwx,o::rx "$GAMES_STEAM_DOWNLOADING" "$downloads"
+        monarchy_changed "created $downloads"
+    fi
+    if [ -f "$GAMES_UNIT_DIR/$unit" ]; then
+        monarchy_sudo systemctl disable --now "$unit" 2>/dev/null || true
+        monarchy_sudo rm -f "$GAMES_UNIT_DIR/$unit"
+        games_reload=1
+        monarchy_changed "retired $unit; downloads now sit inside the common mount"
+    fi
+    if monarchy_sudo mountpoint -q "$where"; then
+        monarchy_skipped "$where is still mounted; not linked"
+        return 1
+    fi
+    if [ -d "$old" ]; then
+        if [ -n "$(monarchy_sudo find "$downloads" -mindepth 1 -maxdepth 1 -print -quit)" ]; then
+            monarchy_skipped "$old and $downloads both hold files; move one into the other by hand, then re-run"
+            return 0
+        fi
+        monarchy_sudo find "$old" -mindepth 1 -maxdepth 1 -exec mv -t "$downloads" {} +
+        monarchy_sudo rmdir "$old"
+        monarchy_changed "moved $user's staged downloads into $downloads"
+    fi
+    if [ -L "$where" ]; then
+        monarchy_sudo rm -f "$where"
+    elif [ -d "$where" ]; then
+        if ! monarchy_sudo rmdir "$where" 2>/dev/null; then
+            monarchy_skipped "$where is not empty; not linked. Move its contents into $downloads with Steam closed, then re-run"
+            return 0
+        fi
+    fi
+    monarchy_sudo runuser -u "$user" -- ln -s "common/.downloading/$user" "$where"
+    monarchy_changed "linked $where into the common mount"
+}
+
 games_ensure_mounts() {
-    local user home steamapps downloads path unit
+    local user home steamapps path unit
     games_wanted=()
     games_reload=0
     for user in "$@"; do
@@ -204,15 +264,17 @@ games_ensure_mounts() {
             continue
         fi
         steamapps=$home/.local/share/Steam/steamapps
-        downloads=$GAMES_STEAM_DOWNLOADING/$user
-        if [ ! -d "$downloads" ]; then
-            monarchy_sudo install -d -o "$user" -g "$GAMES_GROUP" -m 2775 "$downloads"
-            monarchy_sudo setfacl -d -m u::rwx,g::rwx,o::rx "$downloads"
-            monarchy_changed "created $downloads"
-        fi
         games_ensure_mount "$user" "Shared Steam game files" "$GAMES_STEAM_COMMON" "$steamapps/common"
-        games_ensure_mount "$user" "Steam downloads, off /home" "$downloads" "$steamapps/downloading"
+        case " ${games_wanted[*]} " in
+            *" $(systemd-escape --path --suffix=mount "$steamapps/common") "*)
+                games_ensure_downloading "$user" "$steamapps" || true
+                ;;
+        esac
     done
+    if [ -d "$GAMES_STEAM_OLD_DOWNLOADING" ]; then
+        monarchy_sudo rmdir "$GAMES_STEAM_OLD_DOWNLOADING" 2>/dev/null \
+            && monarchy_changed "removed the empty $GAMES_STEAM_OLD_DOWNLOADING"
+    fi
 
     for path in "$GAMES_UNIT_DIR"/*.mount; do
         [ -f "$path" ] || continue

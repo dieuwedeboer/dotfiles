@@ -103,23 +103,23 @@ Feature flags can't be removed once enabled, and old ZBM images (and older live 
 
 ### Shared game library
 
-`lib/games.sh` creates `/games` on every machine and shares Steam's game files between the king, queen and kids in `/etc/monarchy/users.conf`. They are put in the `games` group, which takes effect at their next login. `/games/steam/common` is bind-mounted over each player's `~/.local/share/Steam/steamapps/common`, so every game Steam installs lands there. Each player's `steamapps/downloading` is bind-mounted from their own `/games/steam/downloading/<user>`, so no `/home` snapshot holds a half-finished download. Everything else in `steamapps` stays per user: install records (`appmanifest_<id>.acf`), temp files, shader cache, Proton prefixes and the saves in them.
+`lib/games.sh` creates `/games` on every machine and shares Steam's game files between the king, queen and kids in `/etc/monarchy/users.conf`. They are put in the `games` group, which takes effect at their next login. `/games/steam/common` is bind-mounted over each player's `~/.local/share/Steam/steamapps/common`, so every game Steam installs lands there. Each player's `steamapps/downloading` is a relative link to `common/.downloading/<user>`, so no `/home` snapshot holds a half-finished download. It has to resolve through the same bind mount as `common`: Steam finishes an install by renaming files from `downloading` into `common`, the kernel refuses a rename between two mounts, and Steam's copy fallback fails on the directory symlinks Proton ships. A player still on the older separate `/games/steam/downloading/<user>` mount is moved over at the next apply with their Steam closed, staged downloads included. Everything else in `steamapps` stays per user: install records (`appmanifest_<id>.acf`), temp files, shader cache, Proton prefixes and the saves in them.
 
 A Steam with no install record for something already in `common` treats it as missing and rewrites it, and a rewritten Proton or Steam Linux Runtime breaks the other players' launches. So the `monarchy-steam-records` user unit, enabled for every account, passes records between players through `/games/steam/records`. At each login, before anything starts Steam, and whenever a player's `steamapps` changes, it publishes that player's fully installed records and, while their Steam is closed, pulls in any they lack or hold at an older build. Newest build wins. A game a player keeps in another library is never given a second record. It does nothing for an account outside the `games` group.
 
-A `common` or `downloading` that already holds files is not mounted over; the apply warns instead. Move them across once, with Steam closed:
+A `common` that already holds files is not mounted over, and a `downloading` folder that holds files is not replaced by the link; the apply warns instead. Move them across once, with Steam closed:
 
 ```fish
 sudo systemctl stop sanoid.timer
 mv ~/.local/share/Steam/steamapps/common/* /games/steam/common/
-mv ~/.local/share/Steam/steamapps/downloading/* /games/steam/downloading/$USER/
+mv ~/.local/share/Steam/steamapps/downloading/* /games/steam/common/.downloading/$USER/
 monarchy-update
 sudo systemctl start sanoid.timer
 ```
 
 `monarchy-update` then mounts the library and gives the `games` group write access to what was moved. The moved games keep taking space in `/home` until every `/home` snapshot taken before the move has gone (`zfs list -t snapshot zpcachyos/ROOT/cos/home`). The move itself needs that much free space, because the originals are still held while the copies are written.
 
-When another player's Steam first sees a shared game, it shows it as not installed. Install it to the default library: Steam finds the files already there, checks them, and downloads only what differs.
+A game another player installed shows as installed once that player's record has been published, which happens at their next login or as soon as their `steamapps` changes. Before that, it shows as not installed. Installing it to the default library still works: Steam finds the files already there, checks them, and downloads only what differs.
 
 ### Shared Minecraft
 
