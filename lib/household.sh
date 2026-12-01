@@ -203,7 +203,7 @@ household_tweaks() {
 household_refresh() {
     monarchy_section "Household"
 
-    # packages_install emits its own steps: pacman, AUR, flatpak, unwanted.
+    # packages_install emits its own steps: pacman, AUR, unwanted.
     packages_install
 
     # shellcheck source=agents.sh

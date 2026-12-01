@@ -95,10 +95,6 @@ AUR_PACKAGES=(
 # Empty since Files (folio) replaced flea in Omarchy 4.6.
 OMARCHY_AUR_PACKAGES=()
 
-FLATPAK_PACKAGES=(
-    com.adamcake.Bolt
-)
-
 # Omarchy owns these: mise stubs for grok/opencode/gh/bun, native Spotify,
 # Discord and Zoom webapps, emacs-wayland + omarchy-emacs-theme, cursor-cli,
 # Chrome via omarchy-install-browser. Do not reinstall the competing copies
@@ -164,7 +160,7 @@ packages_drop_unbuildable_kernel() {
 }
 
 packages_install() {
-    local pkg installed
+    local pkg
     local -a missing=() unseen=()
 
     monarchy_step "pacman packages"
@@ -220,21 +216,6 @@ packages_install() {
         fi
     else
         monarchy_warn "paru not found; AUR packages skipped"
-    fi
-
-    monarchy_step "flatpak packages"
-    # One `flatpak list`, not one per name: it is the slow part of this step.
-    installed=$(flatpak list --app --columns=application 2>/dev/null || true)
-    missing=()
-    for pkg in "${FLATPAK_PACKAGES[@]}"; do
-        grep -Fqx "$pkg" <<<"$installed" || missing+=("$pkg")
-    done
-    if [ "${#missing[@]}" -gt 0 ]; then
-        # As root: Flatpak's polkit rule lets wheel install system-wide
-        # without asking only in an active local session, and over SSH its
-        # Deploy is refused outright.
-        monarchy_sudo flatpak install -y --system "${missing[@]}"
-        monarchy_changed_many installed "flatpak packages" "${missing[@]}"
     fi
 
     monarchy_step "unwanted packages"
