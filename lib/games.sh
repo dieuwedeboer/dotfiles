@@ -36,6 +36,8 @@ GAMES_RECORDS_BIN=${GAMES_RECORDS_BIN:-/usr/local/lib/monarchy/steam-records}
 GAMES_USER_UNIT_DIR=${GAMES_USER_UNIT_DIR:-/etc/systemd/user}
 GAMES_RECORDS_UNIT=monarchy-steam-records
 GAMES_UNIT_DIR=${GAMES_UNIT_DIR:-/etc/systemd/system}
+GAMES_FIXUPS_BIN=${GAMES_FIXUPS_BIN:-/usr/local/lib/monarchy/proton-fixups}
+GAMES_FIXUPS_UNIT=monarchy-proton-fixups
 GAMES_UNIT_MARK="# monarchy: shared Steam game files"
 
 games_dataset() {
@@ -405,6 +407,69 @@ games_ensure_records() {
     done
 }
 
+games_fixups_service() {
+    cat <<EOF
+$GAMES_UNIT_MARK
+[Unit]
+Description=Apply Proton's file fixups in the shared Steam library
+RequiresMountsFor=$GAMES_STEAM_COMMON
+
+[Service]
+Type=oneshot
+ExecStart=$GAMES_FIXUPS_BIN $GAMES_STEAM_COMMON
+EOF
+}
+
+games_fixups_path() {
+    local json
+    cat <<EOF
+$GAMES_UNIT_MARK
+[Unit]
+Description=Apply Proton's file fixups when a shared Proton changes
+
+[Path]
+PathChanged=$GAMES_STEAM_COMMON
+EOF
+    for json in "$GAMES_STEAM_COMMON"/*/steampipe_fixups.json; do
+        [ -f "$json" ] && printf 'PathChanged=%s\n' "$json"
+    done
+    cat <<EOF
+Unit=$GAMES_FIXUPS_UNIT.service
+
+[Install]
+WantedBy=multi-user.target
+EOF
+}
+
+games_ensure_fixups() {
+    local src=$LIB_DIR/proton-fixups.py unit reload=0 out want
+    if ! monarchy_sudo cmp -s "$src" "$GAMES_FIXUPS_BIN"; then
+        monarchy_sudo install -Dm755 "$src" "$GAMES_FIXUPS_BIN" || return 1
+        monarchy_changed "installed $GAMES_FIXUPS_BIN"
+    fi
+    for unit in service path; do
+        want=$("games_fixups_$unit")
+        if [ "$want" != "$(monarchy_sudo cat "$GAMES_UNIT_DIR/$GAMES_FIXUPS_UNIT.$unit" 2>/dev/null)" ]; then
+            printf '%s\n' "$want" | monarchy_sudo install -Dm644 /dev/stdin "$GAMES_UNIT_DIR/$GAMES_FIXUPS_UNIT.$unit" || return 1
+            reload=1
+            monarchy_changed "wrote $GAMES_FIXUPS_UNIT.$unit"
+        fi
+    done
+    [ "$reload" = 0 ] || monarchy_sudo systemctl daemon-reload
+    if ! systemctl is-enabled -q "$GAMES_FIXUPS_UNIT.path" 2>/dev/null; then
+        monarchy_sudo systemctl enable "$GAMES_FIXUPS_UNIT.path" >/dev/null 2>&1 || return 1
+        monarchy_changed "enabled $GAMES_FIXUPS_UNIT.path"
+    fi
+    if [ "$reload" = 1 ] || ! systemctl is-active -q "$GAMES_FIXUPS_UNIT.path"; then
+        monarchy_sudo systemctl restart "$GAMES_FIXUPS_UNIT.path" || return 1
+    fi
+    out=$(monarchy_sudo "$GAMES_FIXUPS_BIN" "$GAMES_STEAM_COMMON") || {
+        monarchy_skipped "Proton's file fixups failed for part of $GAMES_STEAM_COMMON"
+        return 0
+    }
+    [ -z "$out" ] || monarchy_changed "${out//$'\n'/; }"
+}
+
 games_apply_work() {
     # 2 is "no pool", and that path has already recorded its skip. Any other
     # non-zero is a real failure the caller turns into one skip line.
@@ -418,6 +483,7 @@ games_apply_work() {
     games_ensure_group "${players[@]}"
     games_ensure_mounts "${players[@]}"
     games_ensure_records
+    games_ensure_fixups
 }
 
 # Nothing later in the run reads /games. An odd layout or a mount that

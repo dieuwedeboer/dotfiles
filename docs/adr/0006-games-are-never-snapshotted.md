@@ -69,6 +69,19 @@ own copy of the same game costs the same again.
   Whether it does is untested; disk write errors on update would be the sign
   that it does not, and the fix would be to drop the `downloading` mount.
 - Files Steam `chmod`s itself can lose group write until the next apply.
+- After Steam updates a Proton, the first launch runs that Proton's
+  `steampipe_fixups` restore: it `chmod`s about 1,700 of its files read-only
+  and writes a marker into the shared folder. Only a file's owner may `chmod`
+  it, and after an update the files belong to whichever players' Steam wrote
+  them, so the restore stopped with `PermissionError` and every game on that
+  Proton exited at launch, for every player, until the marker was written.
+  On 7 December 2026 that was Proton Experimental. A root path unit,
+  `monarchy-proton-fixups`, now does the restore whenever a shared Proton's
+  `steampipe_fixups.json` changes or a new folder appears in `common`, and
+  on every apply; it never runs the Python that Proton ships, because any
+  player can write to it. A Proton installed since the last apply is watched
+  only from the next apply. The layout repair then gives those files group
+  write again, which Proton does not check once the marker is current.
 - A game already in a player's `common` is never mounted over: the hidden
   files would still use their space. The apply warns, and the player moves
   them into `/games/steam/common` once.
