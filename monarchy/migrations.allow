@@ -172,3 +172,18 @@
 # Rebuilds only where omarchy-boot-backend --managed names a backend; it says
 # none on ZFSBootMenu and rEFInd.
 1796067194.sh
+
+# 4.6.0. Each exits on this hardware before doing anything:
+# Need linux-omarchy to be the only kernel. Every box keeps linux-cachyos
+# beside it (ADR 0008), so the pkgbase check never matches.
+1796165559.sh
+1796232342.sh
+1796287624.sh
+1796300946.sh
+# Handles only linux, linux-lts and linux-omarchy; linux-cachyos makes it exit.
+1796247972.sh
+# Apple Silicon only.
+1796291601.sh
+# Acts only with omarchy-splash in HOOKS, which arrives through 1795834060,
+# denied. This host's initramfs uses the plymouth hook.
+1796207640.sh
