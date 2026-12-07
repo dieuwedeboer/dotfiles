@@ -298,9 +298,9 @@ monarchy_user_emacs() {
     fi
 }
 
-# Webapp launchers, mise agent stubs, and the tools that used to be competing
-# copies in lib/packages.sh (Spotify/Discord flatpaks, pacman bun/signal,
-# AUR chrome/cursor-bin, curl grok/opencode/cursor-agent).
+# Webapp launchers and the tools that used to be competing copies in
+# lib/packages.sh (Spotify/Discord flatpaks, pacman bun/signal, AUR
+# chrome/cursor-bin, curl grok/cursor-agent).
 monarchy_user_omarchy_defaults() {
     export OMARCHY_PATH
     export PATH="$MONARCHY_PATH/bin:${PATH:-/usr/bin}"

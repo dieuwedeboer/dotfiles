@@ -25,7 +25,7 @@ Source: the official `omarchy` package from `[omarchy]` stable (428 `bin/` names
 | `tldr` vs `tealdeer` | Deny `tldr` |
 | `yay` vs `paru` | Deny `yay`. Overlay `yay` execs `paru` |
 | bash vs fish | Do not change login shells |
-| `mise-bin` | Allow. User setup runs `omarchy-refresh-applications` (mise stubs for grok, opencode, gh, …). `lib/packages.sh` uninstalls curl-pipe grok/opencode/cursor-agent, pacman `bun`/`github-cli`/`opencode`, python-pipx, and the Spotify/Discord flatpaks |
+| `mise-bin` | Allow. Omarchy installs the coding agents and `gh` as pacman packages, not mise stubs. `lib/packages.sh` uninstalls curl-pipe grok/cursor-agent, pacman `bun`, python-pipx, and the Spotify/Discord flatpaks |
 | Default terminal | Omarchy `xdg-terminal-exec`. Apply removes `~/.config/uwsm/env.d/20-monarchy-terminal` |
 | Spotify | Omarchy `omarchy-pkg-add spotify` (`/usr/bin/spotify`). Not the Flathub client |
 | Discord | Omarchy webapp `.desktop`. Not the Flathub client |

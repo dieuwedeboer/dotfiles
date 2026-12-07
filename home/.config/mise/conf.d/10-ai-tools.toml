@@ -21,7 +21,6 @@
 minimum_release_age_excludes = [
     "claude",
     "codex",
-    "opencode",
     "npm:@xai-official/grok",
     "cursor-agent",
 ]

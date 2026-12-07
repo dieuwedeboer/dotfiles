@@ -145,16 +145,15 @@ AUR_PACKAGES=(
 # Empty since Files (folio) replaced flea in Omarchy 4.6.
 OMARCHY_AUR_PACKAGES=()
 
-# Omarchy owns these: mise stubs for grok/opencode/gh/bun, native Spotify,
-# Discord and Zoom webapps, emacs-wayland + omarchy-emacs-theme, cursor-cli,
-# Chrome via omarchy-install-browser. Do not reinstall the competing copies
-# after apply. Keep this strip for boxes still converting from the
-# pre-Monarchy package set.
+# Omarchy owns these: the coding agents and gh as pacman packages (migration
+# 1795441383, so github-cli and opencode must not be stripped), native
+# Spotify, Discord and Zoom webapps, emacs-wayland + omarchy-emacs-theme,
+# cursor-cli, Chrome via omarchy-install-browser. Do not reinstall the
+# competing copies after apply. Keep this strip for boxes still converting
+# from the pre-Monarchy package set.
 OMARCHY_OWNED_PACMAN=(
     bun
     emacs
-    github-cli
-    opencode
 )
 OMARCHY_OWNED_FLATPAKS=(
     com.discordapp.Discord
@@ -371,7 +370,7 @@ packages_strip_omarchy_owned() {
     local pkg
     local -a remove=()
     if [ ! -f /etc/omarchy.conf ]; then
-        monarchy_log "leaving emacs/bun/gh/spotify/discord/cursor-agent/pipx until Monarchy apply writes /etc/omarchy.conf"
+        monarchy_log "leaving emacs/bun/spotify/discord/cursor-agent/pipx until Monarchy apply writes /etc/omarchy.conf"
         return 0
     fi
 
