@@ -33,6 +33,10 @@ only in `/etc/monarchy/users.conf` on each machine.
 - **Serf** — anyone else, including guests and any account not yet classified.
   Many per machine.
 
+A role is not an administrator setting. Whether an account is in `wheel` or
+may use `sudo` is set on each machine by hand; the repo never adds or removes
+it.
+
 An account absent from `users.conf` is a serf. Nothing is done to serfs beyond
 the defaults; absence is a valid state, not an error.
 

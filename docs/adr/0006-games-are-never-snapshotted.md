@@ -62,13 +62,17 @@ own copy of the same game costs the same again.
 - Each Steam client updates games on its own. When one player's Steam has
   updated a game, the next player's Steam sees an update too and checks the
   files. Two clients updating the same game at once, in two logged-in
-  sessions, is not prevented.
+  sessions, is not prevented. ADR 0016 gives each player's Steam its own
+  hours for background updates.
 - `downloading` and `common` are two bind mounts, and Linux will not
   `rename()` across mount points even on one filesystem. If Steam moves
   finished files into `common` by renaming, it has to fall back to copying.
   Whether it does is untested; disk write errors on update would be the sign
   that it does not, and the fix would be to drop the `downloading` mount.
 - Files Steam `chmod`s itself can lose group write until the next apply.
+  Steam writes every file without group write, not only the ones it
+  chmods, so another player's update failed on them; ADR 0016 adds a timer
+  that gives group write back every two minutes.
 - After Steam updates a Proton, the first launch runs that Proton's
   `steampipe_fixups` restore: it `chmod`s about 1,700 of its files read-only
   and writes a marker into the shared folder. Only a file's owner may `chmod`

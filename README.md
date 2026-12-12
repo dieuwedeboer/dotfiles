@@ -119,6 +119,8 @@ sudo systemctl start sanoid.timer
 
 `monarchy-update` then mounts the library and gives the `games` group write access to what was moved. The moved games keep taking space in `/home` until every `/home` snapshot taken before the move has gone (`zfs list -t snapshot zpcachyos/ROOT/cos/home`). The move itself needs that much free space, because the originals are still held while the copies are written.
 
+Any number of players' Steam may run at once. Steam writes files without group write, so one player's Steam could not update files another's had written; the `monarchy-steam-groupwrite.timer` gives group write back across `/games/steam/common` every two minutes, as root, without changing owners. Each player's Steam updates games in the background only in that player's own two hours (from 1am, three hours apart, listed in `/etc/monarchy/steam-update-windows`), set by the `monarchy-steam-window` user unit at login, so two players' Steam rarely update the same thing at once. The `monarchy-steam-watch` user unit follows each player's Steam logs, and a permission failure or a half-installed runtime raises a notification that opens the default coding agent with the method in `/usr/local/share/monarchy/steam-library.md`. See ADR 0016.
+
 A game another player installed shows as installed once that player's record has been published, which happens at their next login or as soon as their `steamapps` changes. Before that, it shows as not installed. Installing it to the default library still works: Steam finds the files already there, checks them, and downloads only what differs.
 
 ### Shared Minecraft

@@ -21,8 +21,10 @@
 # later.
 #
 # Players are the king, queen and kids in users.conf. They share the games
-# group, and /games is setgid with a default ACL, so whatever any player's
-# Steam writes there stays group-writable regardless of umask.
+# group, and /games is setgid with a default ACL. Steam creates files with
+# its own modes, which override the ACL, so a root timer gives group write
+# back, and each player's Steam updates games in its own hours; see
+# games_ensure_sharing and ADR 0016.
 
 GAMES_GROUP=games
 GAMES_ROLES="king queen kid"
@@ -39,6 +41,15 @@ GAMES_UNIT_DIR=${GAMES_UNIT_DIR:-/etc/systemd/system}
 GAMES_FIXUPS_BIN=${GAMES_FIXUPS_BIN:-/usr/local/lib/monarchy/proton-fixups}
 GAMES_FIXUPS_UNIT=monarchy-proton-fixups
 GAMES_UNIT_MARK="# monarchy: shared Steam game files"
+GAMES_GROUPWRITE_BIN=${GAMES_GROUPWRITE_BIN:-/usr/local/lib/monarchy/steam-groupwrite}
+GAMES_GROUPWRITE_UNIT=monarchy-steam-groupwrite
+GAMES_WINDOW_BIN=${GAMES_WINDOW_BIN:-/usr/local/lib/monarchy/steam-window}
+GAMES_WINDOW_UNIT=monarchy-steam-window
+GAMES_WINDOWS_FILE=${GAMES_WINDOWS_FILE:-/etc/monarchy/steam-update-windows}
+GAMES_WATCH_BIN=${GAMES_WATCH_BIN:-/usr/local/lib/monarchy/steam-watch}
+GAMES_WATCH_UNIT=monarchy-steam-watch
+GAMES_AGENT_BIN=${GAMES_AGENT_BIN:-/usr/local/lib/monarchy/steam-agent}
+GAMES_GUIDE=${GAMES_GUIDE:-/usr/local/share/monarchy/steam-library.md}
 
 games_dataset() {
     printf '%s/games\n' "${MONARCHY_ROOT_DATASET%%/*}"
@@ -77,8 +88,9 @@ games_ensure_dataset() {
 }
 
 # Group-owned, group-writable, setgid directories with a default ACL. Steam
-# creates files with the default ACL and so keeps them group-writable, but
-# games copied in by hand, or files Steam chmods itself, can drop out of it.
+# creates files with its own modes, which override the ACL, and games copied
+# in by hand can drop out of it too; the steam-groupwrite timer keeps
+# common right between applies.
 # Only the paths that are wrong get touched, so a correct tree costs one walk.
 games_ensure_layout() {
     local dir wrong
@@ -359,6 +371,10 @@ $GAMES_UNIT_MARK
 [Unit]
 Description=Share Steam install records with the other players
 Before=graphical-session.target
+# The path unit fires on every change Steam makes to steamapps, many a second
+# during a download, and the default limit then failed the unit for the rest
+# of the session.
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
@@ -470,6 +486,156 @@ games_ensure_fixups() {
     [ -z "$out" ] || monarchy_changed "${out//$'\n'/; }"
 }
 
+games_groupwrite_service() {
+    cat <<EOF
+$GAMES_UNIT_MARK
+[Unit]
+Description=Give group write back to the shared Steam library
+RequiresMountsFor=$GAMES_STEAM_COMMON
+
+[Service]
+Type=oneshot
+ExecStart=$GAMES_GROUPWRITE_BIN $GAMES_STEAM_COMMON
+Nice=19
+IOSchedulingClass=idle
+EOF
+}
+
+# Two minutes is far shorter than the gap between one player's update and
+# the next player's Steam reading the same files, and a walk that changes
+# nothing takes under a second.
+games_groupwrite_timer() {
+    cat <<EOF
+$GAMES_UNIT_MARK
+[Unit]
+Description=Give group write back to the shared Steam library every two minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target
+EOF
+}
+
+games_window_service() {
+    cat <<EOF
+$GAMES_UNIT_MARK
+[Unit]
+Description=Give this player's Steam its own hours for game updates
+Before=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=$GAMES_WINDOW_BIN
+
+[Install]
+WantedBy=graphical-session-pre.target
+EOF
+}
+
+games_watch_service() {
+    cat <<EOF
+$GAMES_UNIT_MARK
+[Unit]
+Description=Report Steam problems with the shared game library
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=$GAMES_WATCH_BIN
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=graphical-session.target
+EOF
+}
+
+# Each player's Steam updates games in the background in its own two hours,
+# an hour apart from the next player's, from 1am. The file names accounts,
+# so it is written on the box and never kept in the repo.
+games_update_windows() {
+    local user i=0 start
+    printf '# monarchy: hours each player'"'"'s Steam updates games (ADR 0016)\n'
+    for user in "$@"; do
+        start=$(((1 + 3 * i) % 24))
+        printf '%s %d %d\n' "$user" "$start" $(((start + 2) % 24))
+        i=$((i + 1))
+    done
+}
+
+# One file, installed by root when it differs.
+games_install() {
+    local mode=$1 dest=$2 tmp
+    tmp=$(mktemp)
+    cat >"$tmp"
+    if monarchy_sudo cmp -s "$tmp" "$dest"; then
+        rm -f "$tmp"
+        return 1
+    fi
+    monarchy_sudo install -Dm"$mode" "$tmp" "$dest"
+    rm -f "$tmp"
+}
+
+games_enable_global() {
+    local unit=$1
+    [ "$(systemctl --global is-enabled "$unit" 2>/dev/null)" = enabled ] && return 0
+    monarchy_sudo systemctl --global enable "$unit" >/dev/null 2>&1 || return 1
+    monarchy_changed "enabled $unit for every account"
+}
+
+# Steam writes files without group write, and a player's Steam cannot update
+# files another player's Steam wrote until group write is back, so a root
+# timer restores it. Each player's Steam gets its own update hours, so two
+# players' Steam rarely update the same thing at once. A watcher in each
+# player's session turns what still fails into a notification that opens the
+# default coding agent. Nobody's Steam is closed or blocked. ADR 0016.
+games_ensure_sharing() {
+    local pair mode src dest unit reload=0 out
+    for pair in \
+        "755 steam-groupwrite.py $GAMES_GROUPWRITE_BIN" \
+        "755 steam-window.py $GAMES_WINDOW_BIN" \
+        "755 steam-watch.sh $GAMES_WATCH_BIN" \
+        "755 steam-agent.sh $GAMES_AGENT_BIN" \
+        "644 steam-library.md $GAMES_GUIDE"; do
+        read -r mode src dest <<<"$pair"
+        games_install "$mode" "$dest" <"$LIB_DIR/$src" && monarchy_changed "installed $dest"
+    done
+    games_update_windows "$@" | games_install 644 "$GAMES_WINDOWS_FILE" \
+        && monarchy_changed "wrote $GAMES_WINDOWS_FILE; each player's Steam takes its hours at their next login"
+
+    for unit in service timer; do
+        if "games_groupwrite_$unit" | games_install 644 "$GAMES_UNIT_DIR/$GAMES_GROUPWRITE_UNIT.$unit"; then
+            reload=1
+            monarchy_changed "wrote $GAMES_GROUPWRITE_UNIT.$unit"
+        fi
+    done
+    [ "$reload" = 0 ] || monarchy_sudo systemctl daemon-reload
+    if ! systemctl is-enabled -q "$GAMES_GROUPWRITE_UNIT.timer" 2>/dev/null; then
+        monarchy_sudo systemctl enable "$GAMES_GROUPWRITE_UNIT.timer" >/dev/null 2>&1 || return 1
+        monarchy_changed "enabled $GAMES_GROUPWRITE_UNIT.timer"
+    fi
+    if [ "$reload" = 1 ] || ! systemctl is-active -q "$GAMES_GROUPWRITE_UNIT.timer"; then
+        monarchy_sudo systemctl restart "$GAMES_GROUPWRITE_UNIT.timer" || return 1
+    fi
+
+    for unit in "$GAMES_WINDOW_UNIT" "$GAMES_WATCH_UNIT"; do
+        if "games_${unit#monarchy-steam-}_service" | games_install 644 "$GAMES_USER_UNIT_DIR/$unit.service"; then
+            monarchy_changed "wrote $unit.service; it runs from each player's next login"
+        fi
+        games_enable_global "$unit.service" || return 1
+    done
+
+    out=$(monarchy_sudo "$GAMES_GROUPWRITE_BIN" "$GAMES_STEAM_COMMON") || {
+        monarchy_skipped "group write could not be restored on part of $GAMES_STEAM_COMMON"
+        return 0
+    }
+    [ -z "$out" ] || monarchy_changed "$out"
+}
+
 games_apply_work() {
     # 2 is "no pool", and that path has already recorded its skip. Any other
     # non-zero is a real failure the caller turns into one skip line.
@@ -484,6 +650,7 @@ games_apply_work() {
     games_ensure_mounts "${players[@]}"
     games_ensure_records
     games_ensure_fixups
+    games_ensure_sharing "${players[@]}"
 }
 
 # Nothing later in the run reads /games. An odd layout or a mount that
