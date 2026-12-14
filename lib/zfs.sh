@@ -16,6 +16,9 @@ source "$SCRIPT_DIR/monarchy/common.sh"
 monarchy_log "/etc drop-ins"
 sudo mkdir -p /etc/sanoid
 sudo cp -f "$DOTFILES_DIR/etc/sanoid/sanoid.conf" /etc/sanoid/sanoid.conf
+# The install guard reads which kernels zfs-dkms builds for from this, so it
+# lands before the hooks do.
+sudo install -Dm644 "$DOTFILES_DIR/etc/dkms/zfs.conf" /etc/dkms/zfs.conf
 sudo mkdir -p /etc/pacman.d/hooks
 # The kernel hooks run this; install it first so no hook lands without it.
 sudo install -Dm755 "$DOTFILES_DIR/lib/zfs-kernel.sh" /usr/local/lib/monarchy/zfs-kernel

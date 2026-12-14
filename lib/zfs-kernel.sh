@@ -13,8 +13,8 @@
 # self-contained: no monarchy_* calls.
 #
 #   check-install    PreTransaction, aborts. Every incoming kernel has a
-#                    packaged ZFS module, or a zfs-dkms whose Linux-Maximum
-#                    covers its series.
+#                    packaged ZFS module, or is one /etc/dkms/zfs.conf lets
+#                    zfs-dkms build for and its Linux-Maximum covers.
 #   check-remove     PreTransaction, aborts. The removal leaves a fallback.
 #   check-initramfs  PostTransaction, warns. Every kernel's initramfs holds
 #                    zfs.ko. Catches a DKMS build that failed within a series
@@ -26,6 +26,7 @@
 ZK_MODULES=${ZK_MODULES:-/usr/lib/modules}
 ZK_SRC=${ZK_SRC:-/usr/src}
 ZK_BOOT=${ZK_BOOT:-/boot}
+ZK_DKMS_CONF=${ZK_DKMS_CONF:-/etc/dkms/zfs.conf}
 
 # Stubbed by the tests.
 zk_owner() { pacman -Qqo "$1" 2>/dev/null; }
@@ -42,6 +43,12 @@ zk_series() {
 # True when series $1 is no newer than series $2.
 zk_series_le() {
     [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$2" ]
+}
+
+# The kernels zfs-dkms builds for, as dkms matches them. Empty: every kernel.
+zk_dkms_kernel_pattern() {
+    [ -r "$ZK_DKMS_CONF" ] || return 0
+    sed -n 's/^BUILD_EXCLUSIVE_KERNEL="\(.*\)"$/\1/p' "$ZK_DKMS_CONF" | tail -1
 }
 
 zk_meta_max() {
@@ -106,7 +113,7 @@ zk_fallback_kvers() {
 }
 
 zk_check_install() {
-    local line rel kver ver new_kvers="" packaged_in="" meta_ver="" meta="" max fail=0
+    local line rel kver ver new_kvers="" packaged_in="" meta_ver="" meta="" max pattern fail=0
     while read -r line; do
         rel=${line#/}
         case "$rel" in
@@ -131,6 +138,7 @@ zk_check_install() {
     fi
     [ -n "$meta" ] || meta=$(zk_installed_meta) || meta=""
     max=$(printf '%s\n' "$meta" | zk_meta_max)
+    pattern=$(zk_dkms_kernel_pattern)
 
     while read -r kver; do
         [ -n "$kver" ] || continue
@@ -138,7 +146,11 @@ zk_check_install() {
             || zk_packaged_kvers | grep -qxF "$kver"; then
             continue
         fi
-        if [ -z "$max" ]; then
+        if [ -n "$pattern" ] && ! [[ $kver =~ $pattern ]]; then
+            zk_say "kernel $kver has no packaged ZFS module and $ZK_DKMS_CONF does not let zfs-dkms build for it: it could not import the root pool"
+            zk_say "assess it against OpenZFS, then widen BUILD_EXCLUSIVE_KERNEL in etc/dkms/zfs.conf (ADR 0008)"
+            fail=1
+        elif [ -z "$max" ]; then
             zk_say "kernel $kver has no packaged ZFS module and zfs-dkms is not installed: it could not import the root pool"
             fail=1
         elif ! zk_series_le "$(zk_series "$kver")" "$max"; then

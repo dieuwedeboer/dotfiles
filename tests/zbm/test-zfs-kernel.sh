@@ -82,6 +82,18 @@ if printf 'usr/lib/modules/7.2.8-1-omarchy/vmlinuz\n' | zk_check_install 2>/dev/
 fi
 dkms_installed 2.4.4 7.2
 
+ZK_DKMS_CONF="$tmp/zfs.conf"
+cp "$REPO/etc/dkms/zfs.conf" "$ZK_DKMS_CONF"
+printf 'usr/lib/modules/7.2.8-1-omarchy/vmlinuz\n' | zk_check_install 2>/dev/null \
+    || fail "refused linux-omarchy, which etc/dkms/zfs.conf builds zfs-dkms for"
+if printf 'usr/lib/modules/7.2.8-1-zen1-1-zen/vmlinuz\n' | zk_check_install 2>/dev/null; then
+    fail "allowed a kernel etc/dkms/zfs.conf does not build zfs-dkms for"
+fi
+printf 'usr/lib/modules/7.3.1-1-cachyos/vmlinuz\nusr/lib/modules/7.3.1-1-cachyos/extramodules/zfs.ko.zst\n' \
+    | zk_check_install 2>/dev/null \
+    || fail "refused a packaged-ZFS kernel that etc/dkms/zfs.conf leaves out"
+ZK_DKMS_CONF="$tmp/absent"
+
 # ---- check-remove -------------------------------------------------------
 
 printf 'linux-omarchy\nlinux-omarchy-headers\n' | zk_check_remove 2>/dev/null \
