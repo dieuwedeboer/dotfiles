@@ -3,7 +3,28 @@
   "mcp": {
     "chrome-devtools": {
       "type": "local",
-      "command": ["pnpx", "chrome-devtools-mcp@latest", "--isolated"]
+      "command": [
+        "pnpx",
+        "chrome-devtools-mcp@latest",
+        "--isolated"
+      ]
+    }
+  },
+  "provider": {
+    "sitehost": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "SiteHost AI",
+      "options": {
+        "baseURL": "https://ai.sitehost.nz/v1"
+      },
+      "models": {
+        "Qwen/Qwen3.8-27B": {
+          "name": "Qwen3.8 27B",
+          "limit": {
+            "context": 262144
+          }
+        }
+      }
     }
   }
 }
