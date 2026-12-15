@@ -1,6 +1,6 @@
 # Monarchy
 
-Omarchy Quattro as a second Wayland session on CachyOS+ZFS+KDE. Plasma stays the family default. The king's user defaults to Omarchy at SDDM.
+Omarchy Quattro as the Wayland session on CachyOS+ZFS. Every account defaults to Omarchy at SDDM.
 
 `install.sh` is the one-shot entry: packages, dotfiles, hardware, ZFS, then Monarchy apply. The library is `lib/monarchy/`. Policy files live in `monarchy/`.
 
@@ -14,9 +14,9 @@ Omarchy Quattro as a second Wayland session on CachyOS+ZFS+KDE. Plasma stays the
 
 ## What it is
 
-Household boxes run CachyOS on native-encrypted ZFS with KDE Plasma, rEFInd chainloading ZFSBootMenu, and dotfiles linked from this repo by `mise dot` (ADR 0011). That base does not change. Monarchy adds Omarchy Quattro (Hyprland 0.56 Lua + Quickshell) on top of it.
+Household boxes run CachyOS on native-encrypted ZFS, rEFInd chainloading ZFSBootMenu, and dotfiles linked from this repo by `mise dot` (ADR 0011). That base does not change. Monarchy adds Omarchy Quattro (Hyprland 0.56 Lua + Quickshell) on top of it.
 
-CachyOS owns the OS: kernel, ZFS modules, repos, Plasma, `cachy-update`, sanoid, ZBM. Monarchy owns the Hyprland session, the clash bridge, and branding. Omarchy never owns `pacman.conf`, the bootloader, or `/etc/os-release`.
+CachyOS owns the OS: kernel, ZFS modules, repos, sanoid, ZBM. Monarchy owns the Hyprland session, the clash bridge, and branding. Omarchy never owns `pacman.conf`, the bootloader, or `/etc/os-release`.
 
 The desktop comes from an official Omarchy package (`omarchy` or `omarchy-dev`, whichever the box has installed; ADR 0009), plus two packages built here: `monarchy-boot-stub` and `omarchy-settings-monarchy`. There is no fork and no clone.
 
@@ -47,8 +47,7 @@ flowchart TB
 
   subgraph dm [Display manager: SDDM]
     Kernel --> SDDM[sddm.service]
-    SDDM --> PlasmaSession["wayland-sessions/plasma.desktop<br/>family: default Plasma"]
-    SDDM --> OmarchySession["wayland-sessions/omarchy.desktop<br/>king: default Omarchy"]
+    SDDM --> OmarchySession["wayland-sessions/omarchy.desktop<br/>every account"]
   end
 
   subgraph overlay [Monarchy overlay]
@@ -65,7 +64,6 @@ flowchart TB
     Work --> QS
   end
 
-  PlasmaSession --> KDE[KDE Plasma]
 ```
 
 Three layers:
@@ -418,8 +416,8 @@ and nothing is done to serfs beyond the defaults.
 Session does not follow from role. Every account gets Omarchy:
 `monarchy_install_omarchy_session` writes AccountsService `Session=omarchy.desktop`
 for every account from UID 1000, and the greeter picks Omarchy whenever a user
-is selected. Plasma is deprecated. It stays installed and in the greeter's
-session list until a later update removes it.
+is selected. Plasma, which the CachyOS install brings, is removed as unwanted
+packages.
 
 Only `useradd` copies `/etc/skel`, so an account that predates Omarchy has no
 Omarchy config, and its session is a bare Hyprland on Hyprland's own generated
@@ -537,7 +535,7 @@ Marking is per user, like the rest of the `user` unit. New accounts are covered 
 
 SDDM runs the Omarchy theme with a Monarchy overlay. plasma-login-manager cannot load that QML, so it is removed. Two display managers on one seat is a brick.
 
-Stock Omarchy `Main.qml` is a last-user password box that auto-picks the first `uwsm` session. That logs one household member into another's account. `monarchy/sddm/Main.qml` keeps the logo/lock/entry and `#1a1b26` / `#ffffff` tokens, and adds Tab (users) and Up/Down (sessions). Every account defaults to Omarchy; Plasma is still in the session list until it is removed.
+Stock Omarchy `Main.qml` is a last-user password box that auto-picks the first `uwsm` session. That logs one household member into another's account. `monarchy/sddm/Main.qml` keeps the logo/lock/entry and `#1a1b26` / `#ffffff` tokens, and adds Tab (users) and Up/Down (sessions). Every account defaults to Omarchy.
 
 Do not write `/var/lib/sddm/state.conf`. Do not enable Autologin. SDDM's `RememberLastSession` is one slot for the whole machine, not per user. The overlay's static defaults are the picker.
 
@@ -546,7 +544,6 @@ CachyOS leftover `/etc/sddm.conf.d/kde_settings.conf` has `Current=breeze`. SDDM
 | File | Policy |
 | --- | --- |
 | `/usr/share/wayland-sessions/omarchy.desktop` | From `monarchy/omarchy.desktop`. `TryExec=uwsm`. `DesktopNames=Hyprland`. Apply rewrites `Exec=` to `uwsm start -g -1 -e -D Hyprland hyprland.desktop` once that file exists, otherwise `monarchy-session-probe`. |
-| `/usr/share/wayland-sessions/plasma.desktop` | Untouched |
 | `/usr/share/wayland-sessions/hyprland.desktop` | Left on disk (`uwsm start … hyprland.desktop` refuses `Hidden=true`). `NoDisplay=true` so SDDM does not list it. Same for `hyprland-uwsm.desktop`. |
 | `/etc/sddm.conf.d/zz-omarchy-sddm.conf` | `Current=omarchy`. Wayland greeter. `CompositorCommand=start-hyprland -- --config /usr/share/sddm/hyprland.lua`. Autologin User empty. |
 | `/usr/share/sddm/themes/omarchy/Main.qml` | Copy `monarchy/sddm/theme/`, then Monarchy overlay. Wrapped `omarchy-refresh-sddm` cannot land stock last-user QML. Fresh apply is Unlock default (`#1a1b26`). Style > Unlock restyles plymouth and the greeter together. Session theme does not. |
@@ -558,27 +555,21 @@ CachyOS leftover `/etc/sddm.conf.d/kde_settings.conf` has `Current=breeze`. SDDM
 sequenceDiagram
   participant User
   participant SDDM as sddm
-  participant Plasma as startplasma-wayland
   participant Omarchy as uwsm + Hyprland + Quickshell
-  User->>SDDM: user + session (Tab / Up Down)
-  alt family user, Plasma
-    SDDM->>Plasma: plasma.desktop
-    Plasma->>Plasma: XDG_CURRENT_DESKTOP=KDE, portal=kde
-  else king, Omarchy
-    SDDM->>Omarchy: omarchy.desktop
-    Omarchy->>Omarchy: XDG_CURRENT_DESKTOP=Hyprland, portal=hyprland;gtk
-  end
+  User->>SDDM: user (Tab)
+  SDDM->>Omarchy: omarchy.desktop
+  Omarchy->>Omarchy: XDG_CURRENT_DESKTOP=Hyprland, portal=hyprland;gtk
 ```
 
-Family members see the Omarchy terminal-style greeter with their name and Plasma on screen. Tab if the last user was someone else. After login they still get full Plasma. `sddm-kcm` may stay. A monarchy apply puts `Current=omarchy` back.
+Family members see the Omarchy terminal-style greeter with their name on screen. Tab if the last user was someone else. A monarchy apply puts `Current=omarchy` back.
 
 Switch user is Super+Ctrl+U in both places: the System menu / Hyprland bind (session unlocked) and the Omarchy lock screen (family, no password). Both run `/usr/local/bin/monarchy-switch-user`, which takes `ext-session-lock` if the session is unlocked, waits until it is held, then calls SDDM `Seat.SwitchToGreeter`. Do not `sddm.login()` for a user who already has a Wayland session. That starts a second compositor and has hard-crashed this machine. The greeter asks `monarchy-sddm-resume` first (localhost Image GET). A hit `loginctl activate`s the existing session and leaves the greeter up. Miss falls through to `sddm.login()` for a fresh user. `--check` fails if the lock QML or `system.lock` menu hunk no longer matches the clone.
 
 No autologin. ZFS passphrase is at ZBM. User password is at the greeter.
 
-Mime: do not copy Omarchy `mimeapps.list` into `~/.config`. Hyprland takes Files (`folio`) and Omarchy's other defaults from `/usr/local/share/applications/hyprland-mimeapps.list`, which Monarchy installs from upstream's list; the system-wide `/usr/share/applications/mimeapps.list` 4.6 ships is skipped, because Plasma reads it too. Plasma keeps Dolphin as `inode/directory`. Keep all KDE packages.
+Mime: do not copy Omarchy `mimeapps.list` into `~/.config`. Hyprland takes Files (`folio`) and Omarchy's other defaults from `/usr/local/share/applications/hyprland-mimeapps.list`, which Monarchy installs from upstream's list; the system-wide `/usr/share/applications/mimeapps.list` 4.6 ships is skipped, because Plasma read it too. Plasma was removed on 15 December 2026.
 
-Both portals are installed. Selection is session-scoped via `XDG_CURRENT_DESKTOP`. Plasma uses the existing kde portal. Omarchy uses `/usr/share/xdg-desktop-portal/hyprland-portals.conf` (`default=hyprland;gtk`). Do not set those env vars in a systemd user environment that would leak into Plasma.
+Omarchy uses `/usr/share/xdg-desktop-portal/hyprland-portals.conf` (`default=hyprland;gtk`), selected through `XDG_CURRENT_DESKTOP`.
 
 `/usr/share/uwsm/env.d/10-monarchy` is the file in `monarchy/10-monarchy`: source env-bootstrap from the working prefix, then `default/uwsm/default` (Omarchy `TERMINAL=xdg-terminal-exec`), then mise shims.
 
@@ -626,7 +617,7 @@ ZFS datasets do not change: `zpcachyos/ROOT/cos/{root,home,varcache,varlog}`. Po
 
 | Updater | Owns | Must not |
 | --- | --- | --- |
-| `cachy-update` / `pacman -Syu` | CachyOS kernel, ZFS modules, Plasma, already-installed leaf packages | Be aborted by omarchy-update-guard. Swap kernel. Drop `[cachyos*]`. Replace mirrorlist. |
+| `cachy-update` / `pacman -Syu` | CachyOS kernel, ZFS modules, already-installed leaf packages | Be aborted by omarchy-update-guard. Swap kernel. Drop `[cachyos*]`. Replace mirrorlist. |
 | `monarchy-update` | Rebuild the two local packages, `pacman -S omarchy`, hazard scan, overlay rebuild, filtered leaf packages, user/session/splash | Call `omarchy-refresh-pacman`. Unfiltered `-Syyuu`. Apply past an unclassified hazard in `bin/` or `migrations/`. |
 
 Channel: `[omarchy]` **stable**, for the packages and the desktop alike — they can no longer differ. Hyprland stays on CachyOS first-match; do not pull it from `[omarchy]` to "catch up." Quickshell is the exception, from 4.6: the shell's QML needs Omarchy's patched build, so `monarchy/packages.from-omarchy` names it and `monarchy_take_from_omarchy` installs `omarchy/quickshell` once no upgrade is pending.
@@ -640,9 +631,9 @@ Rollback: boot `zpcachyos/ROOT/cos/root@pre-update-*` from ZFSBootMenu, or clone
 - Omarchy ISO, dual-booting two roots, or renaming datasets to `zroot/ROOT/default`
 - `linux` / `linux-headers`, archzfs, and the real `limine`, `limine-mkinitcpio-hook`, `limine-snapper-sync` and `snapper` packages
 - Removing `linux-cachyos-zfs` or `zfs-dkms`. CachyOS Calamares installs both.
-- Removing Plasma. Seamless-login / autologin / Omarchy "direct boot"
+- Seamless-login / autologin / Omarchy "direct boot"
 - Plymouth owning the ZFS unlock prompt
-- Changing family users' shells, file manager, or Plasma look
+- Changing family users' shells
 - Hibernation (Omarchy's setup is Btrfs+Limine only)
 - A custom ISO
 - `[omarchy]` TrustAll

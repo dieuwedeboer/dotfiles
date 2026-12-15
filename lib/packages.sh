@@ -45,10 +45,9 @@ PACMAN_PACKAGES=(
 
 # Removed with their now-unneeded dependencies. CachyOS tooling that does
 # nothing under Omarchy, kept off the box one package at a time (ADR 0007).
-# Not here, on purpose: the KDE settings and themes, because queen and kid are
-# still on Plasma, and cachyos-wallpapers, which cachyos-kde-settings depends
-# on from 5.0.1; cachyos-settings, which carries ntsync, game-performance and
-# the zram config; cachyos-hooks, which writes os-release; cachyos-rate-mirrors.
+# Not here, on purpose: cachyos-settings, which carries ntsync,
+# game-performance and the zram config; cachyos-hooks, which writes os-release;
+# cachyos-rate-mirrors.
 UNWANTED_PACKAGES=(
     # mise links the dotfiles now. A chezmoi left installed would only offer
     # to apply a source tree that no longer exists. ADR 0011.
@@ -64,16 +63,67 @@ UNWANTED_PACKAGES=(
     cachyos-plymouth-bootanimation
     # omarchy-update owns the system upgrade. ADR 0003.
     cachy-update
+    # Plasma, which the CachyOS install brings. Every account is on Omarchy
+    # (CONTEXT.md). SDDM stays: it is Monarchy's greeter. With polkit-kde-agent
+    # gone, a run with the Omarchy shell down needs a terminal (ADR 0015).
+    plasma-desktop
+    plasma-workspace
+    plasma-browser-integration
+    plasma-firewall
+    plasma-integration
+    plasma-nm
+    plasma-pa
+    plasma-systemmonitor
+    plasma-thunderbolt
+    plymouth-kcm
+    powerdevil
+    kdeplasma-addons
+    kde-gtk-config
+    kdeconnect
+    kdegraphics-thumbnailers
+    kinfocenter
+    kio-admin
+    kscreen
+    kwallet-pam
+    kwalletmanager
+    libplasma
+    bluedevil
+    xdg-desktop-portal-kde
+    xsettingsd
+    polkit-kde-agent
+    sddm-kcm
+    ark
+    dolphin
+    ffmpegthumbs
+    filelight
+    gwenview
+    haruna
+    kate
+    kcalc
+    kdialog
+    konsole
+    spectacle
+    phonon-qt6-vlc
+    breeze-gtk
+    char-white
+    cachyos-kde-settings
+    cachyos-wallpapers
+    cachyos-emerald-kde-theme-git
+    cachyos-iridescent-kde
+    cachyos-nord-kde-theme-git
+    cachyos-themes-sddm
 )
 # Came in as dependencies of the packages above and are wanted on their own.
 # Marked explicit first, so -Rs leaves them. fish is the king's login shell;
 # eza, expac and tldr are in Omarchy's base set, and Omarchy's bash aliases
-# call eza.
+# call eza. bolt and ddcutil are in it too, and came in with Plasma.
 UNWANTED_KEEP_DEPS=(
     fish
     eza
     expac
     tealdeer
+    bolt
+    ddcutil
 )
 
 AUR_PACKAGES=(

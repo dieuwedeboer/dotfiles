@@ -66,11 +66,7 @@ monarchy_install_omarchy_session() {
     monarchy_sudo install -m 644 "$tmp" "$dest"
     rm -f "$tmp"
 
-    [ -f /usr/share/wayland-sessions/plasma.desktop ] || \
-        monarchy_log "warning: plasma.desktop missing; Plasma cannot be chosen at the greeter"
-
-    # Omarchy is every account's session, whatever its role. Plasma stays
-    # installed and can be picked at the greeter until it is removed.
+    # Omarchy is every account's session, whatever its role.
     local u
     while read -r u; do
         monarchy_accountsservice_session "$u" omarchy.desktop

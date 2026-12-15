@@ -1,6 +1,6 @@
 # Monarchy install
 
-Omarchy Quattro as a second Wayland session on a CachyOS+ZFS+KDE box. `./install.sh` is the one entry point: household refresh (packages, dotfiles, hardware, ZFS), then Monarchy apply. After `/etc/omarchy.conf` exists, a bare `./install.sh` is the same as `--update`. Plasma stays the family default. The king picks Omarchy at the greeter.
+Omarchy Quattro on a CachyOS+ZFS box installed with KDE Plasma. `./install.sh` is the one entry point: household refresh (packages, dotfiles, hardware, ZFS), then Monarchy apply. After `/etc/omarchy.conf` exists, a bare `./install.sh` is the same as `--update`. Every account gets Omarchy, and the household refresh removes Plasma.
 
 ## Where to run it
 
@@ -22,7 +22,7 @@ Any machine that followed the README Calamares path (CachyOS, encrypted ZFS, KDE
 
 `--check` is Monarchy only (dry-run). Bare `./install.sh` is the full setup, including Monarchy apply. Prompts once to locally sign the Omarchy packaging key unless `MONARCHY_TRUST_OMARCHY_KEY=1`. If pacman asks for a `totem-plparser` provider, take the default (`cachyos-extra-v3`).
 
-5. Reboot. SDDM is now the greeter (Omarchy theme). Tab cycles users, Up/Down cycles sessions. Every account defaults to Omarchy. Plasma is still in the list until it is removed.
+5. Reboot. SDDM is now the greeter (Omarchy theme). Tab cycles users, Up/Down cycles sessions. Every account defaults to Omarchy.
 
 ## Existing machine
 
@@ -46,7 +46,7 @@ What changes:
 - UFW allow rules are always written (SSH, VLC Chromecast, Minecraft). `install.sh` does not enable or disable the firewall. `ufw enable` / `ufw disable` on the box is the switch and it persists. Home boxes stay off. zbook stays on.
 - `ufw-docker` is denied. Omarchy `firewall.sh` is never run.
 
-If Hyprland fails, stay on Plasma, boot a `pre-update-*` snapshot from ZFSBootMenu, keep `/var/log/monarchy-setup.log`.
+If Hyprland fails, boot a `pre-update-*` snapshot from ZFSBootMenu, keep `/var/log/monarchy-setup.log`.
 
 ## What apply does
 
@@ -127,9 +127,9 @@ SDDM runs the Omarchy theme with a Monarchy overlay. Tab cycles users. Up/Down c
 
 After reboot:
 
-1. Greeter shows Plasma and Omarchy.
+1. Greeter shows Omarchy, and no Plasma session.
 2. Your user can start Omarchy. Hyprland + Quickshell come up. Ghostty is the terminal.
-3. Log out. Plasma still starts for a family account (or for you).
+3. Log out. A family account starts Omarchy too.
 4. `grep '^\[omarchy\]' -n /etc/pacman.conf` is after `[cachyos]`. `/etc/os-release` still `ID=cachyos`.
 5. `omarchy-refresh-pacman` prints `monarchy: blocked` and exits 2.
 6. `pacman -Q sddm` succeeds. `systemctl is-enabled sddm` is enabled. `pacman -Q plasma-login-manager` fails. `/etc/sddm.conf.d/zz-omarchy-sddm.conf` sorts after leftover `kde_settings.conf` and sets `Current=omarchy`. Greeter `Main.qml` is the multi-user overlay on stock Unlock (`#1a1b26`) unless Style > Unlock has already restyled plymouth. Drop `background.jpg` in `monarchy/sddm/` to layer a wallpaper on that greeter.
@@ -145,4 +145,4 @@ After reboot:
 16. Each widget is *in the bar*, not merely on disk: `omarchy-plugin-list --json | jq -r '.[] | select(.kinds | index("bar-widget")) | "\(.enabled)\t\(.id)"'` prints `true` for every row. For a widget `enabled` means its place in `shell.json` `bar.layout`, so a plugin directory that exists with no bar row reads as installed and shows nothing. That is the failure this line exists to catch.
 17. Super+Shift+F opens Files (`folio`), and `xdg-mime query default inode/directory` prints `folio.desktop`.
 
-If Hyprland fails to start, stay on Plasma, boot a `pre-update-*` snapshot from ZFSBootMenu, and keep `/var/log/monarchy-setup.log`.
+If Hyprland fails to start, boot a `pre-update-*` snapshot from ZFSBootMenu, and keep `/var/log/monarchy-setup.log`.

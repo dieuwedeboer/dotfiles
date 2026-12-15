@@ -41,7 +41,6 @@ the defaults; absence is a valid state, not an error.
 Which desktop an account gets at the greeter. Separate from role, because it is
 a preference rather than a policy.
 
-Every account gets Omarchy, whatever its role, at every login. Plasma is
-deprecated: it stays installed and can be picked at the greeter for now, and a
-later update removes it. Decided 28 November 2026; until then queen and kid
-were overridden to Plasma.
+Every account gets Omarchy, whatever its role, at every login. Decided
+28 November 2026; until then queen and kid were overridden to Plasma. Plasma
+was removed on 15 December 2026, once every account was on Omarchy.

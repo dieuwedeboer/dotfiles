@@ -69,5 +69,5 @@ polkit instead.
   first run on a box installs them with `sudo`; every run after that asks
   through polkit.
 - With the Omarchy shell down there is no agent. The run says so and stops
-  before changing anything; `polkit-kde-agent` (installed with Plasma, which is kept) or
-  a terminal run gets past it.
+  before changing anything; a terminal run gets past it. `polkit-kde-agent`
+  was the other way past it until Plasma was removed on 15 December 2026.
