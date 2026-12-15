@@ -29,6 +29,10 @@
 # The Intel counterpart of 1794855305, through the same denied commands.
 1795354093.sh
 
+# 4.6.1: takes 1794855305's raise back from discrete AMD GPUs. That raise was
+# never applied here, and the undo goes through the same denied commands.
+1796559010.sh
+
 # 4.6.0rc2: Plymouth out for Omarchy's boot splash and SDDM out for greetd,
 # then a rebuild of every boot image. Monarchy keeps Plymouth around zfs in
 # HOOKS (lib/monarchy/splash.sh) and SDDM for its multi-user greeter: rc2's
