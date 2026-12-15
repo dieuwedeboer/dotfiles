@@ -194,3 +194,14 @@
 1795986613.sh
 # Apple Silicon only.
 1796346000.sh
+
+# 4.6.1. Each exits on this hardware before doing anything:
+# ASUS ProArt P16 (aarch64 N1x) only.
+1792977340.sh
+1793143637.sh
+# Snapdragon X2 only.
+1796274360.sh
+# ASUS Vivobook S 14 LCD (Snapdragon) only.
+1796583325.sh
+# HP OmniBook 3 16-ct0 (Snapdragon C1) only.
+1796567651.sh

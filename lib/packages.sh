@@ -46,13 +46,13 @@ PACMAN_PACKAGES=(
 # Removed with their now-unneeded dependencies. CachyOS tooling that does
 # nothing under Omarchy, kept off the box one package at a time (ADR 0007).
 # Not here, on purpose: the KDE settings and themes, because queen and kid are
-# still on Plasma; cachyos-settings, which carries ntsync, game-performance and
+# still on Plasma, and cachyos-wallpapers, which cachyos-kde-settings depends
+# on from 5.0.1; cachyos-settings, which carries ntsync, game-performance and
 # the zram config; cachyos-hooks, which writes os-release; cachyos-rate-mirrors.
 UNWANTED_PACKAGES=(
     # mise links the dotfiles now. A chezmoi left installed would only offer
     # to apply a source tree that no longer exists. ADR 0011.
     chezmoi
-    cachyos-wallpapers
     cachyos-hello
     cachyos-kernel-manager
     cachyos-packageinstaller
