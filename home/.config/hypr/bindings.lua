@@ -53,4 +53,6 @@ o.bind("SUPER + ALT + SLASH", "Monitor scaling down", "/home/dieuwe/.config/omar
 if o.dictation_installed and o.dictation_installed() then
   o.rebind("SUPER + CTRL + X", "Toggle dictation", "omarchy-dictation toggle")
   o.bind_hold("F9", "Start dictation (push-to-talk)", "omarchy-dictation start", "Stop dictation (push-to-talk)", "omarchy-dictation stop")
+  -- Razer M1 (KEY_MACRO1). Only keyboards with macro keys send it.
+  o.bind_hold("code:664", "Start dictation (push-to-talk)", "omarchy-dictation start", "Stop dictation (push-to-talk)", "omarchy-dictation stop")
 end
