@@ -4,7 +4,6 @@ omarchy-battery-status
 omarchy-boot-backend
 omarchy-boot-rebuild
 omarchy-disk-speedtest
-omarchy-display-text-size
 omarchy-keyboard-toprow
 omarchy-migrate
 omarchy-plymouth-reset

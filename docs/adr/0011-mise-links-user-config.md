@@ -37,9 +37,10 @@ without one. A menu-driven `omarchy-update` could not refresh dotfiles at all.
   chezmoi copy on a box whose checkout has been pulled since its last apply.
   When the live file and its source both have uncommitted changes, nothing
   is picked: the step warns, names the file and applies nothing.
-- **Hooks edit through the link.** The `font-size.d` and `alpha.d` hooks use
-  `sed -i --follow-symlinks`, because they run on every boot and would
-  otherwise break three links each time.
+- **Omarchy edits through the link.** `omarchy-display-text-size` and
+  `omarchy-font-set` write the terminal configs with `sed --follow-symlinks`,
+  so a size or font change lands in the working tree as a diff instead of
+  breaking the link.
 - **`~/.claude/settings.json` is merged, not linked.** Claude Code rewrites it
   and herdr's hook path names the account; linked, every one of those writes
   would be one `git commit -a` from a public repository. A `merge = true`

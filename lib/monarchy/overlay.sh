@@ -20,9 +20,6 @@ monarchy_wrap_stub_for() {
         omarchy-keyboard-toprow)
             printf '%s\n' "$monarchy_lib_dir/stubs/wrap-keyboard-toprow.sh"
             ;;
-        omarchy-display-text-size)
-            printf '%s\n' "$monarchy_lib_dir/stubs/wrap-display-text-size.sh"
-            ;;
         omarchy-disk-speedtest)
             printf '%s\n' "$monarchy_lib_dir/stubs/wrap-disk-speedtest.sh"
             ;;
