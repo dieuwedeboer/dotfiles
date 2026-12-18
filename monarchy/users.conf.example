@@ -1,26 +1,22 @@
-# Monarchy account roles. Copy to /etc/monarchy/users.conf on each box.
+# Login screens. Copy to /etc/monarchy/users.conf on each box.
 # NEVER commit the real file: usernames are personal information, and this
 # repo is public. See the No names rule in AGENTS.md.
 #
-#   <username> <role> [<vt>]
-#
-# king   administers the box. One per machine.
-# queen  co-adult, unrestricted, does not administer. One per machine.
-# kid    supervised. Many. Future restrictions hang off this role.
-# serf   anyone else, including guests. Many.
+#   <username> <vt>
 #
 # <vt> is the login screen's console, 1 to 5: Ctrl+Alt+F<vt> shows that
 # person's login screen or their session. Each VT belongs to one account. An
-# account without one has no login screen of its own and logs in on tty6,
-# which is never a login screen. On a box still on SDDM the column is unused.
+# account not listed has no login screen of its own and logs in on tty6,
+# which is never a login screen. On a box still on SDDM the file is unused.
 #
-# An account missing from this file is a serf. That is a valid state, not an
-# error, and nothing is done to serfs beyond the defaults.
+# Every account gets Omarchy and the shared games, listed or not.
 #
-# Every role gets Omarchy at the greeter. Roles are defined in CONTEXT.md.
+# Rows written before 19 December 2026 carry a role between the two
+# ("dad king 1"). The role is skipped and the row still works.
 #
-# Fill this in with monarchy-user-setup, or by hand:
+# Fill this in with monarchy-user-setup, or by hand. These usernames are
+# placeholders:
 
-king    king    1
-queen   queen   2
-kid1    kid     3
+dad     1
+mum     2
+kid1    3

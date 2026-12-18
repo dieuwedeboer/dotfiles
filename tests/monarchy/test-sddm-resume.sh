@@ -73,10 +73,10 @@ run_resume() {
         "$cmd" "$user"
 }
 
-printf '2 1000 king seat0 1152 user tty2 no -\n' >"$state/list"
+printf '2 1000 dad seat0 1152 user tty2 no -\n' >"$state/list"
 write_session 2 <<'EOF'
 Id=2
-Name=king
+Name=dad
 Class=user
 Type=wayland
 Seat=seat0
@@ -84,13 +84,13 @@ State=online
 TimestampMonotonic=100
 VTNr=2
 EOF
-run_resume king || fail "did not resume king's open session"
+run_resume dad || fail "did not resume dad's open session"
 [ "$(activated)" = 2 ] || fail "activated $(activated), expected session 2"
 
-printf '5 1000 king seat0 43623 user tty3 no -\n' >"$state/list"
+printf '5 1000 dad seat0 43623 user tty3 no -\n' >"$state/list"
 write_session 5 <<'EOF'
 Id=5
-Name=king
+Name=dad
 Class=user
 Type=wayland
 Seat=seat0
@@ -98,15 +98,15 @@ State=active
 TimestampMonotonic=900
 VTNr=3
 EOF
-if run_resume queen >/dev/null 2>&1; then
-    fail "queen with no session still resumed"
+if run_resume mum >/dev/null 2>&1; then
+    fail "mum with no session still resumed"
 fi
-[ "$(activated)" = none ] || fail "queen with no session activated $(activated)"
+[ "$(activated)" = none ] || fail "mum with no session activated $(activated)"
 
-printf '2 1000 king seat0 1152 user tty2 no -\n' >"$state/list"
+printf '2 1000 dad seat0 1152 user tty2 no -\n' >"$state/list"
 write_session 2 <<'EOF'
 Id=2
-Name=king
+Name=dad
 Class=user
 Type=wayland
 Seat=seat0
@@ -114,15 +114,15 @@ State=closing
 TimestampMonotonic=100
 VTNr=2
 EOF
-if run_resume king >/dev/null 2>&1; then
+if run_resume dad >/dev/null 2>&1; then
     fail "closing session was resumed"
 fi
 [ "$(activated)" = none ] || fail "a closing session was activated: $(activated)"
 
-printf '2 1001 queen seat0 2000 user tty2 no -\n' >"$state/list"
+printf '2 1001 mum seat0 2000 user tty2 no -\n' >"$state/list"
 write_session 2 <<'EOF'
 Id=2
-Name=queen
+Name=mum
 Class=user
 Type=wayland
 Seat=seat0
@@ -130,22 +130,22 @@ State=online
 TimestampMonotonic=100
 VTNr=2
 EOF
-if run_resume king >/dev/null 2>&1; then
+if run_resume dad >/dev/null 2>&1; then
     fail "resumed another user's session"
 fi
 [ "$(activated)" = none ] \
     || fail "the greeter handed over another account's session: $(activated)"
 
-if run_resume 'king;rm -rf /' >/dev/null 2>&1; then
+if run_resume 'dad;rm -rf /' >/dev/null 2>&1; then
     fail "accepted a junk username"
 fi
 [ "$(activated)" = none ] || fail "a junk username activated $(activated)"
 
 # Oldest Wayland session wins when several exist.
-printf '2 1000 king seat0 1152 user tty2 no -\n8 1000 king seat0 9000 user tty4 no -\n' >"$state/list"
+printf '2 1000 dad seat0 1152 user tty2 no -\n8 1000 dad seat0 9000 user tty4 no -\n' >"$state/list"
 write_session 2 <<'EOF'
 Id=2
-Name=king
+Name=dad
 Class=user
 Type=wayland
 Seat=seat0
@@ -155,7 +155,7 @@ VTNr=2
 EOF
 write_session 8 <<'EOF'
 Id=8
-Name=king
+Name=dad
 Class=user
 Type=wayland
 Seat=seat0
@@ -163,14 +163,14 @@ State=online
 TimestampMonotonic=900
 VTNr=4
 EOF
-run_resume king || fail "did not resume when two sessions exist"
+run_resume dad || fail "did not resume when two sessions exist"
 [ "$(activated)" = 2 ] || fail "activated $(activated), expected the oldest session 2"
 
 if command -v python3 >/dev/null 2>&1 && command -v curl >/dev/null 2>&1; then
     cat >"$stub/monarchy-sddm-resume" <<'SH'
 #!/bin/bash
 state_dir="${MONARCHY_TEST_STATE:?}"
-if [ "$1" = king ]; then
+if [ "$1" = dad ]; then
     echo ok >"$state_dir/http-activated"
     exit 0
 fi
@@ -188,18 +188,18 @@ SH
     trap 'kill $http_pid 2>/dev/null || true; rm -rf "$tmp"' EXIT
     ok=0
     for _ in 1 2 3 4 5 6 7 8 9 10; do
-        if curl -sS -o /dev/null --max-time 0.2 "http://127.0.0.1:$port/resume?user=king"; then
+        if curl -sS -o /dev/null --max-time 0.2 "http://127.0.0.1:$port/resume?user=dad"; then
             ok=1
             break
         fi
         sleep 0.05
     done
     [ "$ok" = 1 ] || fail "httpd did not come up on $port"
-    code=$(curl -sS -o "$tmp/resume.png" -w '%{http_code}' "http://127.0.0.1:$port/resume?user=king")
-    [ "$code" = 200 ] || fail "resume httpd returned $code for king"
+    code=$(curl -sS -o "$tmp/resume.png" -w '%{http_code}' "http://127.0.0.1:$port/resume?user=dad")
+    [ "$code" = 200 ] || fail "resume httpd returned $code for dad"
     grep -qi png <<<"$(file "$tmp/resume.png")" || fail "resume httpd did not return a png"
     [ -f "$state/http-activated" ] || fail "resume httpd did not call the helper"
-    code=$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/resume?user=queen")
+    code=$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/resume?user=mum")
     [ "$code" = 404 ] || fail "resume httpd returned $code for a user with no session"
     kill $http_pid 2>/dev/null || true
     wait $http_pid 2>/dev/null || true

@@ -92,7 +92,7 @@ xmcl_running_for() {
     pgrep -u "$1" -f '^/opt/xmcl/xmcl' >/dev/null 2>&1
 }
 
-# Every test of a path in this file goes through monarchy_sudo: the king's own
+# Every test of a path in this file goes through monarchy_sudo: the admin's own
 # account cannot see into another player's home, and a plain [ -L ] there
 # answered "not a link", so a correct link was moved aside on every run.
 
@@ -178,7 +178,7 @@ xmcl_repoint_instance() {
 # moved one by one and never overwrite: a clash gets the player's name added.
 # Everything else in a root can be downloaded again, so it is merged without
 # overwriting, and what is left of the old root is kept aside rather than
-# deleted, for the king to look at and remove.
+# deleted, for the admin to look at and remove.
 xmcl_adopt_root() {
     local user=$1 old=$2 kind src name dest entry aside
     for kind in instances saves; do

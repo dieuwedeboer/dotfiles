@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # The shared game library. Sourced by household.sh; lib/monarchy.sh is in
-# scope, so monarchy_users and the ledger are too.
+# scope, so monarchy_human_accounts and the ledger are too.
 #
 # <pool>/games, mounted at /games, holds game files that every player shares
 # and that no snapshot ever keeps. A game update rewrites tens of gigabytes,
@@ -20,14 +20,13 @@
 # /games is laid out so more of steamapps, or another launcher, can move in
 # later.
 #
-# Players are the king, queen and kids in users.conf. They share the games
+# Every human account on the box is a player. They share the games
 # group, and /games is setgid with a default ACL. Steam creates files with
 # its own modes, which override the ACL, so a root timer gives group write
 # back, and each player's Steam updates games in its own hours; see
 # games_ensure_sharing and ADR 0016.
 
 GAMES_GROUP=games
-GAMES_ROLES="king queen kid"
 GAMES_ROOT=/games
 GAMES_STEAM_COMMON=$GAMES_ROOT/steam/common
 GAMES_STEAM_DOWNLOADING=$GAMES_STEAM_COMMON/.downloading
@@ -111,16 +110,13 @@ games_ensure_layout() {
     monarchy_changed "gave the $GAMES_GROUP group write access to $wrong path(s) under $GAMES_ROOT"
 }
 
+# Every human account: the shared library is for anyone who sits down at the
+# box.
 games_players() {
-    local user role
-    while read -r user role; do
-        case " $GAMES_ROLES " in
-            *" $role "*) id -u "$user" >/dev/null 2>&1 && printf '%s\n' "$user" ;;
-        esac
-    done < <(monarchy_users)
+    monarchy_human_accounts
 }
 
-# Membership is exactly the players: a kid moved to serf loses the library.
+# Membership is exactly the players: an account that is deleted leaves it.
 games_ensure_group() {
     local user member want=" $* "
     for user in "$@"; do
@@ -134,7 +130,7 @@ games_ensure_group() {
             *" $member "*) ;;
             *)
                 monarchy_sudo gpasswd -d "$member" "$GAMES_GROUP" >/dev/null
-                monarchy_changed "removed $member from $GAMES_GROUP: not a king, queen or kid in users.conf"
+                monarchy_changed "removed $member from $GAMES_GROUP: not a human account on this box"
                 ;;
         esac
     done
@@ -166,7 +162,7 @@ EOF
 # to retire after they have moved the files.
 games_path_has_symlink() {
     local path=$1
-    # Homes are mode 700. A walk as the king cannot see another player's
+    # Homes are mode 700. A walk as the admin cannot see another player's
     # symlink, systemd then refuses the mount, and that refusal used to stop
     # the install before Monarchy apply.
     # $1 and $path are for the root shell. They must not expand here.
@@ -277,7 +273,7 @@ games_ensure_downloading() {
 # Whatever the player's shadercache is now, a folder or a link to one
 # somewhere else, its per-game caches move in with their Steam closed. A
 # game whose cache is already shared keeps the shared one, and the leftover
-# stays where it was for the king to delete.
+# stays where it was for the admin to delete.
 games_ensure_shadercache() {
     local user=$1 steamapps=$2 where src entry kept=0 moved=0
     where=$steamapps/shadercache
@@ -403,8 +399,8 @@ EOF
 # A player's Steam with no install record for a game or tool already in
 # common rewrites the whole folder, and a rewritten Proton or runtime breaks
 # the other players' launches. lib/steam-records.sh passes records between
-# players. Enabled globally: a serf runs it too, and it does nothing for
-# anyone outside the games group.
+# players. Enabled globally, so every account runs it; it does nothing for an
+# account not yet in the games group, such as one created since the last apply.
 games_ensure_records() {
     local src=$LIB_DIR/steam-records.sh unit
     if ! monarchy_sudo cmp -s "$src" "$GAMES_RECORDS_BIN"; then

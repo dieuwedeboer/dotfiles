@@ -25,8 +25,8 @@ trap 'rm -rf "$tmp"' EXIT
 # The accounts exist as far as the code can tell; none of them are real.
 getent() {
     case "$2" in
-        king) echo "king:x:1000:1000:King,,,:/home/king:/bin/bash" ;;
-        queen) echo "queen:x:1001:1001::/home/queen:/bin/bash" ;;
+        dad) echo "dad:x:1000:1000:Dad,,,:/home/dad:/bin/bash" ;;
+        mum) echo "mum:x:1001:1001::/home/mum:/bin/bash" ;;
         kid1) echo "kid1:x:1002:1002:Kid One:/home/kid1:/bin/bash" ;;
         kid2) echo "kid2:x:1003:1003::/home/kid2:/bin/bash" ;;
         *) return 2 ;;
@@ -39,24 +39,28 @@ export MONARCHY_GREETER_DIR="$tmp/greeter"
 export MONARCHY_SPLASH="$tree/default/splash"
 mkdir -p "$MONARCHY_GREETD_DIR"
 
+# One row in the shape every box's file had before roles went, "<user>
+# <role> [<vt>]": those files are still out there, and a VT misread from one
+# is a person with no login screen.
 cat >"$MONARCHY_USERS_CONF" <<'CONF'
 # comment
-king   king  1
-queen  queen 2
-kid1   kid   3
-kid2   kid   3
-ghost  serf  4
-serf1  serf  6
-serf2  serf
+dad      1
+mum      queen 2
+kid1     3
+kid2     3
+ghost    4
+guest1   6
+guest2   serf
+guest3
 CONF
 
 got=$(monarchy_user_vts 2>/dev/null)
-[ "$got" = $'1 king\n2 queen\n3 kid1' ] || fail "VTs: '$got'"
+[ "$got" = $'1 dad\n2 mum\n3 kid1' ] || fail "VTs: '$got'"
 
 # --- configs ---------------------------------------------------------------
 
 monarchy_install_greetd_configs >/dev/null
-for pair in "1 king" "2 queen" "3 kid1"; do
+for pair in "1 dad" "2 mum" "3 kid1"; do
     vt=${pair% *} user=${pair#* }
     f=$(monarchy_greetd_config_path "$vt")
     [ -f "$f" ] || fail "no config for VT $vt"
@@ -81,12 +85,12 @@ monarchy_install_greetd_configs >/dev/null 2>&1
 [ ! -e "$MONARCHY_GREETD_DIR/monarchy-vt3.toml" ] || fail "VT 3's config outlived its row"
 
 # Nobody on VT 1: the screen at boot would be nobody's.
-printf 'queen queen 2\n' >"$MONARCHY_USERS_CONF"
+printf 'mum 2\n' >"$MONARCHY_USERS_CONF"
 if ( monarchy_greetd_apply ) >/dev/null 2>&1; then fail "applied with nobody on VT 1"; fi
 
 # --- the greeter copy --------------------------------------------------------
 
-printf 'king king 1\nqueen queen 2\n' >"$MONARCHY_USERS_CONF"
+printf 'dad 1\nmum 2\n' >"$MONARCHY_USERS_CONF"
 # Built in a scratch folder and moved into place, as install does; the
 # scratch folder is gone by the time greetd runs it.
 monarchy_build_greeter "$tmp/scratch" "$MONARCHY_GREETER_DIR"
@@ -106,8 +110,8 @@ msg_for() {
     # shellcheck disable=SC2016 # the script's $user, set here
     bash -c 'user=$1; eval "$(sed -n "/^case \$user in$/,/^esac$/p" "$2")"; printf %s "$MONARCHY_GREETER_MESSAGE"' _ "$1" "$MONARCHY_GREETER_DIR/greeter"
 }
-[ "$(msg_for king)" = $'King\nNot you? Ctrl+Alt+F2 queen' ] || fail "king's message: '$(msg_for king)'"
-[ "$(msg_for queen)" = $'queen\nNot you? Ctrl+Alt+F1 King' ] || fail "queen's message: '$(msg_for queen)'"
+[ "$(msg_for dad)" = $'Dad\nNot you? Ctrl+Alt+F2 mum' ] || fail "dad's message: '$(msg_for dad)'"
+[ "$(msg_for mum)" = $'mum\nNot you? Ctrl+Alt+F1 Dad' ] || fail "mum's message: '$(msg_for mum)'"
 
 # An Omarchy greeter that no longer has the line the message hangs on.
 cp -a "$MONARCHY_SPLASH" "$tmp/splash"

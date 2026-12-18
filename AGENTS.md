@@ -4,21 +4,35 @@ Monarchy — repeatable system setup for Arch Linux (CachyOS with ZFS) running
 Omarchy. See `README.md` for installation and `docs/monarchy.md` for how the
 Omarchy overlay is put together.
 
+There are two kinds of box (ADR 0018). A **Monarchy box** is CachyOS on ZFS and
+gets the household layer and the overlay. An **omarchy-zfs box** is built from
+`berenddeboer/omarchy`, the fork that carries ZFS inside Omarchy, and gets the
+household's user layer only: packages, agents, dotfiles, services, firewall,
+hardware. Never the overlay. Where the two are heading is
+`docs/plans/zfs-boot-and-encryption.md`.
+
 ## No names
 
 Do not add a person's username or name to this repo. Not in `lib/`, not in
 `monarchy/`, not in `docs/`, not in comments, not in examples.
 
-Account identity is a fact about a machine, not about this repo. Roles live in
-`/etc/monarchy/users.conf` on each box; the repo holds only what each role gets.
-See `CONTEXT.md` for the roles.
+Account identity is a fact about a machine, not about this repo. Which login
+screen each person has lives in `/etc/monarchy/users.conf` on each box. See
+`CONTEXT.md`.
 
 This keeps usernames free to change without breaking anything, lets someone fork
 the repo without inheriting a stranger's household, and keeps personal
 information out of a public repository. Names already in git history are a
 separate matter and are not in scope.
 
-Use `king`, `queen`, `kid`, `serf` in examples and placeholders.
+Use `dad`, `mum` and `kid1` as placeholder usernames in examples and tests, and
+"the admin" for whoever administers a box.
+
+Public projects are not household members. A public GitHub user or
+organisation may be named where the repo refers to their public work, as in
+`berenddeboer/omarchy` or `basecamp/omarchy`. That is a citation, not account
+identity. It still never names who has an account on a box, even when a
+household member's GitHub username is the same as their login.
 
 ## Coding standards
 

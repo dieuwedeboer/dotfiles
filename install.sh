@@ -3,14 +3,15 @@
 # plus Monarchy apply. After /etc/omarchy.conf exists, bare ./install.sh is
 # the same as --update: household refresh (packages, dotfiles, hardware, ZFS)
 # then snapshot, rebuild packages, classify, apply. PATH has monarchy-update
-# (this file, --update).
+# (this file, --update). On an omarchy-zfs box it is the household's user
+# layer and nothing more (ADR 0018).
 set -e
 
-# Dotfiles and paru belong to the king. `sudo ./install.sh` builds AUR
+# Dotfiles and paru belong to the admin. `sudo ./install.sh` builds AUR
 # packages as root, which paru refuses, and would link home/ into /root.
 if [ "$(id -u)" -eq 0 ]; then
     if [ -z "${SUDO_USER:-}" ] || [ "$SUDO_USER" = root ]; then
-        echo "install.sh: run it as the king. It calls sudo itself." >&2
+        echo "install.sh: run it as the admin. It calls sudo itself." >&2
         exit 1
     fi
     exec runuser -u "$SUDO_USER" -- "$0" "$@"
@@ -86,6 +87,12 @@ usage: install.sh [--check] [--update] [--no-packages] [--splash-only] [-v]
                   apply -- without running Omarchy's own update in the
                   middle. For iterating on monarchy without a full -Syu.
 
+  On a box built from omarchy-on-zfs (an [omarchy-zfs] section in
+  pacman.conf), every run is the household's user layer only: packages,
+  agents, dotfiles, services, firewall, hardware. No overlay, no --check,
+  --only or --splash-only, and Omarchy's own update stays the fork's
+  omarchy-update (ADR 0018).
+
   omarchy-update (Omarchy menu) wraps monarchy-update. That path has no
   terminal, so nothing on it asks: omarchy update gets -y.
 
@@ -131,6 +138,45 @@ source "$LIB_DIR/monarchy.sh"
 source "$LIB_DIR/packages.sh"
 # shellcheck source=lib/household.sh
 source "$LIB_DIR/household.sh"
+
+# What kind of box this is decides what may run, and it is decided before
+# anything does. On a fresh box the household refresh runs before the
+# overlay's guards, so without this a box the guards would refuse got its
+# packages, pacman hooks and sanoid config first, and was refused after.
+# It sits ahead of the summary trap, so a refusal does not read as a run that
+# stopped partway.
+MONARCHY_BOX=$(monarchy_box_kind)
+export MONARCHY_BOX
+case "$MONARCHY_BOX" in
+    monarchy)
+        # The two guards that say this is the pool layout the system layer
+        # is written for. Both only read. --update runs the full guards in
+        # update-pre, ahead of the household refresh, so this is for the
+        # fresh path, where they would otherwise come after it.
+        if [ "$MODE" != update ]; then
+            monarchy_assert_zfs_layout
+            monarchy_assert_os_release
+        fi
+        ;;
+    omarchy-zfs)
+        # The fork owns the system and Omarchy's update; this box gets the
+        # household's user layer and no overlay (ADR 0018).
+        case "$MODE" in
+            check | splash)
+                echo "install.sh: --check and --splash-only are for the overlay, which an omarchy-zfs box does not get (ADR 0018)" >&2
+                exit 2
+                ;;
+        esac
+        if [ -n "${MONARCHY_ONLY:-}" ]; then
+            echo "install.sh: --only names an overlay unit, and an omarchy-zfs box has no overlay (ADR 0018)" >&2
+            exit 2
+        fi
+        ;;
+    *)
+        echo "install.sh: not a Monarchy box (CachyOS on ZFS) or an omarchy-zfs box; nothing applied (ADR 0018)" >&2
+        exit 1
+        ;;
+esac
 
 # Printed from a trap, so a run that dies partway still says what it managed
 # to change and what it deliberately left alone before it stopped. That is the
@@ -218,6 +264,15 @@ if [ "$MODE" = update ]; then
 else
     monarchy_ui_notice "Keep this window open until monarchy finishes." \
         "Connect to power or have a full battery."
+fi
+
+# An omarchy-zfs box ends here: the household's user layer, then the summary.
+# Omarchy's own update is the fork's omarchy-update, run as it is (ADR 0018).
+if [ "$MONARCHY_BOX" = omarchy-zfs ]; then
+    household_refresh
+    [ "$MODE" != update ] \
+        || monarchy_left_alone "Omarchy's own update: on an omarchy-zfs box that is omarchy-update, run on its own"
+    exit 0
 fi
 
 # Whether Omarchy's own update runs this time. The pre phase prepares for it,

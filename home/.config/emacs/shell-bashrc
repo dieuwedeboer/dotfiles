@@ -4,7 +4,15 @@ if [ -r /etc/omarchy.conf ]; then
   # shellcheck disable=SC1091
   . /etc/omarchy.conf
 fi
-: "${OMARCHY_PATH:=/usr/local/share/omarchy}"
+# The overlay's prefix on a Monarchy box, the package tree where there is no
+# overlay (an omarchy-zfs box).
+if [ -z "${OMARCHY_PATH:-}" ]; then
+  if [ -d /usr/local/share/omarchy ]; then
+    OMARCHY_PATH=/usr/local/share/omarchy
+  else
+    OMARCHY_PATH=/usr/share/omarchy
+  fi
+fi
 
 for f in shell aliases functions envs; do
   if [ -r "$OMARCHY_PATH/default/bash/$f" ]; then

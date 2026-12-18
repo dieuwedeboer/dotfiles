@@ -11,10 +11,10 @@ Source: the official `omarchy` package from `[omarchy]` stable (428 `bin/` names
 | `omarchy-refresh-pacman` replaces `/etc/pacman.conf` and CachyOS mirrorlists | CachyOS | Never call it. Marker-block `[omarchy]` only. Stub the command | `monarchy_preserve_pacman_conf`, `monarchy_add_omarchy_repo` |
 | `linux-omarchy` (and stock `linux`) vs `linux-cachyos` + `linux-cachyos-zfs` | CachyOS | Any kernel may boot while one with a packaged ZFS module stays installed (ADR 0008). `linux-omarchy` is installed with `zfs-dkms`. Stock `linux` stays in `packages.deny` | `monarchy_require_fallback_kernel`, `etc/pacman.d/hooks/zfs-*.hook` |
 | archzfs vs CachyOS ZFS (`linux-cachyos-zfs` and `zfs-dkms` both from Calamares) | CachyOS | Keep both CachyOS packages. No `[archzfs]` | `monarchy_refuse_archzfs` |
-| Limine vs rEFInd + ZFSBootMenu | King | Never install limine. Stub `omarchy-refresh-limine` | `monarchy_refuse_bootloader` |
-| Snapper vs sanoid + pacman ZFS hook | King | Never install snapper | `monarchy_refuse_snapper` |
+| Limine vs rEFInd + ZFSBootMenu | The admin | Never install limine. Stub `omarchy-refresh-limine` | `monarchy_refuse_bootloader` |
+| Snapper vs sanoid + pacman ZFS hook | The admin | Never install snapper | `monarchy_refuse_snapper` |
 | Omarchy ALPM update guard | would be Omarchy | Mask `00-omarchy-update-guard.hook` | `monarchy_disable_omarchy_update_guard` |
-| `zroot/ROOT/default` vs `zpcachyos/ROOT/cos/root` | King | Never run `zfs.sh` / zfs-check | `monarchy_refuse_dataset_rename` |
+| `zroot/ROOT/default` vs `zpcachyos/ROOT/cos/root` | The admin | Never run `zfs.sh` / zfs-check | `monarchy_refuse_dataset_rename` |
 | `omarchy-settings*` overwrites `/etc/os-release` | CachyOS | Never install those packages | `monarchy_skip_os_release_clobber` |
 | Two DMs: CachyOS PLM vs Omarchy `sddm` | CachyOS | Install `sddm`, remove PLM | `monarchy_keep_sddm` |
 

@@ -33,8 +33,9 @@ own copy of the same game costs the same again.
 
 ## Sharing
 
-- Players are the king, queen and kids in `users.conf`. Membership of the
-  `games` group is exactly that set; a kid moved to serf loses it.
+- Every human account on the box is a player. Membership of the `games`
+  group is exactly that set. (Until 19 December 2026 it was the accounts
+  `users.conf` gave a family role; the roles are gone, see `CONTEXT.md`.)
 - `/games` is group `games`, setgid, with a default ACL of group `rwx`, so
   files any player's Steam creates stay group-writable whatever its umask.
   Each apply repairs paths that have dropped out, such as games moved in by

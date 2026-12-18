@@ -134,7 +134,7 @@
 1786605598.sh
 
 # Installs mise-bin from [omarchy] in place of Arch's mise, one transaction.
-# mise is how the king's dotfiles are applied. Not boot or pool.
+# mise is how the admin's dotfiles are applied. Not boot or pool.
 1786952219.sh
 
 # Returns to the packaged quickshell when quickshell-git is what is installed.

@@ -12,7 +12,7 @@ A test earns its place only if the failure it catches is one of these:
 1. **A machine nobody can reach a desktop on.** This is `brick` in
    `CONTEXT.md`, and it is the criterion, not a paraphrase of it: after an
    apply that reported success, at least one person cannot get to a usable
-   desktop without a ZFSBootMenu rollback, a TTY, or the machine's king.
+   desktop without a ZFSBootMenu rollback, a TTY, or the machine's admin.
 2. **Something irreversible.** A real person's name committed to a public
    repository cannot be taken back out of git history. A greeter that hands
    one account's live session to whoever is standing at it cannot be undone
@@ -97,5 +97,6 @@ letting a missing package tree turn a check into a no-op.
 - New Zealand English: organise, colour, programme, licence (noun) /
   license (verb).
 - Dates as 27 July 2026 or 2026-07-27. Never month-first.
-- No personal names anywhere in the repo. See the No names rule in
-  `AGENTS.md`; `tests/monarchy/test-no-names.sh` enforces it.
+- No household names anywhere in the repo. A public GitHub project may be
+  cited by its owner. See the No names rule in `AGENTS.md`;
+  `tests/monarchy/test-no-names.sh` enforces it.

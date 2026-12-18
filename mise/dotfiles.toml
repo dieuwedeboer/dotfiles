@@ -22,7 +22,7 @@ exclude = [".claude/settings.json"]
 "~/.claude/settings.json/monarchy" = { merge = true }
 
 [settings]
-# mise never commits. The king does, by hand, in this checkout.
+# mise never commits. The admin does, by hand, in this checkout.
 history.enabled = false
 
 [bootstrap.hooks]

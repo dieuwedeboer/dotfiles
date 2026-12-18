@@ -1,6 +1,7 @@
 # Plan: ZFSBootMenu passphrase, fonts, and static frames
 
-- **Status:** plan. Not scheduled. Live prototypes live in `~/projects/zfsbootmenu` (upstream clone, not this repo).
+- **Status:** on hold since 19 December 2026. ZFSBootMenu is being replaced; see `docs/plans/zfs-boot-and-encryption.md`, step 3. What carries over is the look: the passphrase field and wordmark, wherever the unlock moves.
+- **Was:** plan. Not scheduled. Live prototypes live in `~/projects/zfsbootmenu` (upstream clone, not this repo).
 - **Audience:** anyone about to theme the ZBM unlock prompt
 - **Current quiet-boot work** is already shipped. See `docs/boot-flow.md`.
 

@@ -66,7 +66,7 @@ monarchy_install_omarchy_session() {
     monarchy_sudo install -m 644 "$tmp" "$dest"
     rm -f "$tmp"
 
-    # Omarchy is every account's session, whatever its role.
+    # Omarchy is every account's session.
     local u
     while read -r u; do
         monarchy_accountsservice_session "$u" omarchy.desktop

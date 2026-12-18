@@ -2,63 +2,45 @@
 # Sourced into one shell by lib/monarchy.sh; common.sh state is in scope.
 # shellcheck disable=SC2153,SC2154
 #
-# Account roles. The repo holds what each role gets; the box holds who is who.
-# Usernames never appear in this repo: they are personal information, the repo
-# is public, and a name in here would break the moment an account is renamed.
+# The accounts on this box, and which login screen each person has. The box
+# holds who is who in /etc/monarchy/users.conf; usernames never appear in this
+# repo: they are personal information, the repo is public, and a name in here
+# would break the moment an account is renamed.
+#
+# There are no roles. Until 19 December 2026 each account had one (king,
+# queen, kid, serf), but by then all a role still decided was who got the
+# shared games, and every account gets those now.
 
 MONARCHY_USERS_CONF="${MONARCHY_USERS_CONF:-/etc/monarchy/users.conf}"
-MONARCHY_ROLES="king queen kid serf"
 
-monarchy_valid_role() {
-    case " $MONARCHY_ROLES " in
-        *" $1 "*) return 0 ;;
-        *) return 1 ;;
-    esac
+# Every human account on the box, one per line: what getent knows with a uid
+# from 1000 up to, not including, nobody's 65534.
+monarchy_human_accounts() {
+    getent passwd | awk -F: '$3 >= 1000 && $3 < 65534 { print $1 }' | sort
 }
 
-# Emit "<username> <role>" per configured account. stdout is data: warnings
-# go to stderr, because callers read this through $( ) and <( ). Missing file is not an
-# error: every account is then a serf, which is the documented default.
-monarchy_users() {
-    local conf=${1:-$MONARCHY_USERS_CONF}
-    [ -f "$conf" ] || return 0
-    local user role
-    while read -r user role _; do
-        # Hand-edited file: a CR would make every role invalid and silently
-        # demote everyone to serf.
-        user=${user%$'\r'}
-        role=${role%$'\r'}
-        case "$user" in
-            '' | \#*) continue ;;
-        esac
-        [ -n "$role" ] || continue
-        if ! monarchy_valid_role "$role"; then
-            monarchy_log "warning: unknown role '$role' for an account in $conf; treating as serf" >&2
-            role=serf
-        fi
-        printf '%s %s\n' "$user" "$role"
-    done <"$conf"
-}
-
-# Roles decide who plays games and who may change what, so an empty users.conf
-# quietly makes every account a serf. With a terminal, ask now. Without one,
-# say so and carry on: an absent file means every account is a serf, which is
-# a valid state.
+# The VTs come from users.conf, so without one nobody has a login screen of
+# their own. With a terminal, ask now. Without one, say so and carry on: a box
+# still on SDDM does not read the file at all.
 monarchy_ensure_users_conf() {
     local setup
     [ ! -f "$MONARCHY_USERS_CONF" ] || return 0
     setup=/usr/local/bin/monarchy-user-setup
     [ -x "$setup" ] || setup="$monarchy_lib_dir/user-setup.sh"
     if ! monarchy_can_prompt || [ ! -f "$setup" ]; then
-        monarchy_log "warning: no $MONARCHY_USERS_CONF; every account is a serf. Run monarchy-user-setup"
+        monarchy_log "warning: no $MONARCHY_USERS_CONF; nobody has a login screen of their own. Run monarchy-user-setup"
         return 0
     fi
-    monarchy_log "no $MONARCHY_USERS_CONF; asking for roles"
+    monarchy_log "no $MONARCHY_USERS_CONF; asking for login screens"
     bash "$setup" </dev/tty || monarchy_log "warning: monarchy-user-setup did not complete"
 }
 
-# The login screens: one VT per person, 1 to 5, from the optional third column
-# of users.conf. tty6 is never one of them; it stays a text login for the king.
+# The login screens: one VT per person, 1 to 5, from users.conf:
+#
+#   <username> <vt>
+#
+# tty6 is never one of them; it stays a text login for whoever administers
+# the box.
 MONARCHY_MAX_VT=5
 
 # Emit "<vt> <username>" for every account with a VT, lowest VT first. A row
@@ -67,11 +49,17 @@ MONARCHY_MAX_VT=5
 monarchy_user_vts() {
     local conf=${1:-$MONARCHY_USERS_CONF}
     [ -f "$conf" ] || return 0
-    local user vt
+    local user vt third
     local -A taken=() seen=()
-    while read -r user _ vt _; do
+    while read -r user vt third _; do
         user=${user%$'\r'}
         vt=${vt%$'\r'}
+        third=${third%$'\r'}
+        # A row from before roles went says "<user> <role> [<vt>]": the role
+        # is skipped, and the VT is the field after it.
+        case "$vt" in
+            king | queen | kid | serf) vt=$third ;;
+        esac
         case "$user" in
             '' | \#*) continue ;;
         esac

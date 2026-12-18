@@ -20,7 +20,7 @@ another.
   a box sees the same instances, versions, mods and worlds. A change one kid
   makes to an instance is the change every account sees.
 - The data location is enforced, not seeded: the exception to ADR 0002, at
-  the king's decision on 2026-11-21, so that a kid cannot split a box's
+  the admin's decision on 2026-11-21, so that a kid cannot split a box's
   Minecraft in two. Each player's `root` file is owned by root and immutable.
   XMCL changes the data location by moving the files and writing that file
   last; when the write fails it moves them back.
@@ -30,7 +30,7 @@ another.
   Versions, libraries, assets and Java are merged without overwriting, since
   they can be downloaded again. Each moved instance's links and `instance.json`
   are pointed at the new root. What is left of the old root is kept aside as
-  `*.before-monarchy` for the king to delete.
+  `*.before-monarchy` for the admin to delete.
 - Boxes are not kept in step with each other. The repo makes one place per box
   to look; keeping versions alike across boxes is still done by hand.
 
@@ -70,8 +70,7 @@ and file permissions protect the tokens instead.
 ## Consequences
 
 - `/games/xmcl` is mode `2770` with a default ACL that gives others nothing.
-  Serfs get no Minecraft, and every king, queen and kid on the box can read the
-  login tokens. That is the intent for family accounts, and the reason the
+  Every account on the box is in that group and can read the login tokens. That is the intent for family accounts, and the reason the
   rest of `/games` must not hold them.
 - Login tokens are in the snapshots, readable only by the same group, for as
   long as sanoid keeps them.

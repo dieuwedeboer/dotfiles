@@ -5,7 +5,7 @@
 - **Scope:** full conversion. chezmoi, its source tree, its hook and every reference to it go.
 
 Every dotfile is deployed by `mise dot`, as a symlink into this checkout. Live
-edits land in the git working tree. Nothing commits them except the king, by
+edits land in the git working tree. Nothing commits them except the admin, by
 hand. Everything else stays at mise's defaults unless a line below says why
 not.
 
@@ -20,12 +20,12 @@ not.
 - **mise never commits.** No `track` entries, no history watcher service, no
   `mise dot origin`. History recording is switched off (`history.enabled =
   false`), so mise keeps no git repository of its own either. The only commits
-  are the king's.
+  are the admin's.
 - **No prompts anywhere.** `mise dot apply --yes` never asks. The TTY gate
   ADR 0001 built around `chezmoi apply` goes away for dotfiles. A menu-driven
   `omarchy-update` applies them like any other run.
 - **Same accounts as today.** Dotfiles are applied for whoever runs
-  `install.sh` or `monarchy-update`, which is the king. Other roles are out of
+  `install.sh` or `monarchy-update`, which is the admin. Other accounts are out of
   scope (see Multi-user).
 
 ## Repo layout
@@ -71,7 +71,7 @@ Two departures from defaults, both forced:
 - **`dotfiles.root`.** The default is `~/.dotfiles`; the checkout is wherever
   `install.sh` lives. Where the checkout sits is a fact about the box, so
   Monarchy writes it once with `mise settings set dotfiles.root
-  "$DOTFILES_DIR/home"`. That goes into the king's `~/.config/mise/config.toml`,
+  "$DOTFILES_DIR/home"`. That goes into the admin's `~/.config/mise/config.toml`,
   never the repo.
 - **No relative `source` in `mise/dotfiles.toml`.** Tested on 2026.9.12: a
   relative source in a symlinked `conf.d` file resolves against the link's
@@ -183,13 +183,13 @@ snapshot.
   today. Whether it should is a separate question.
 - `mise dot origin` and `mise dot sync` stay unused. With history off there is
   nothing for them to push.
-- `dotfiles.root` points into the king's home, which other accounts cannot
-  read. That matches today: chezmoi runs only for the king. A later per-role
-  setup fits mise's groups: one `[dotfile_groups.<role>]` per role, each
+- `dotfiles.root` points into the admin's home, which other accounts cannot
+  read. That matches today: chezmoi runs only for the admin. A later per-account
+  setup fits mise's groups: one `[dotfile_groups.<group>]` per group, each
   account selecting its groups in its own `~/.config/mise/config.local.toml`
-  (`[bootstrap] dotfile_groups`), written by Monarchy from `users.conf`. Roles
-  stay off the repo, as `CONTEXT.md` requires. Shared content would then need
-  a checkout every account can read, not the king's.
+  (`[bootstrap] dotfile_groups`), written by Monarchy on the box. Who gets
+  which stays off the repo, as `CONTEXT.md` requires. Shared content would then need
+  a checkout every account can read, not the admin's.
 
 ## Risks and open questions
 

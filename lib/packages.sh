@@ -114,7 +114,7 @@ UNWANTED_PACKAGES=(
     cachyos-themes-sddm
 )
 # Came in as dependencies of the packages above and are wanted on their own.
-# Marked explicit first, so -Rs leaves them. fish is the king's login shell;
+# Marked explicit first, so -Rs leaves them. fish is the admin's login shell;
 # eza, expac and tldr are in Omarchy's base set, and Omarchy's bash aliases
 # call eza. bolt and ddcutil are in it too, and came in with Plasma.
 UNWANTED_KEEP_DEPS=(
@@ -139,7 +139,7 @@ AUR_PACKAGES=(
 # metapackage. That package is in packages.deny: it pulls limine,
 # limine-mkinitcpio-hook, limine-snapper-sync and snapper. What these packages
 # actually need is /usr/share/omarchy/shell, which the installed Omarchy
-# package provides, so paru is told to assume omarchy at the overlay's own
+# package provides, so the AUR helper is told to assume omarchy at the overlay's own
 # version.
 # Installed after apply, because both halves need the overlay on disk.
 # Empty since Files (folio) replaced flea in Omarchy 4.6.
@@ -208,8 +208,34 @@ packages_drop_unbuildable_kernel() {
     fi
 }
 
+# paru when it is installed, yay when it is the only helper. Both on one box
+# means two caches and two views of what the AUR has installed, so paru wins
+# whenever it is there; yay is not a second choice to fall back to mid-run.
+packages_aur_helper() {
+    if command -v paru &> /dev/null; then
+        echo paru
+    elif command -v yay &> /dev/null; then
+        echo yay
+    else
+        return 1
+    fi
+}
+
+# Install from the AUR without a question. Each helper spells "no provider
+# menu" differently, and --noconfirm answers neither: sanoid and sanoid-git
+# both provide sanoid. yay also asks about diffs and clean builds.
+packages_aur_install() {
+    local helper
+    helper=$(packages_aur_helper) || return 1
+    case "$helper" in
+        paru) paru -S --noconfirm --noprovides "$@" ;;
+        yay) yay -S --noconfirm --provides=false --answerdiff None --answerclean None "$@" ;;
+    esac
+}
+
+# $1 is the box kind from monarchy_box_kind; a Monarchy box when omitted.
 packages_install() {
-    local pkg
+    local kind=${1:-monarchy} pkg
     local -a missing=() unseen=()
 
     for pkg in "${PACMAN_PACKAGES[@]}"; do
@@ -229,6 +255,13 @@ packages_install() {
     # box stops here on strata, linux-omarchy and linux-omarchy-headers.
     # Add the repo those live in, then refuse a partial upgrade before
     # installing anything. ADR 0008: this is still before the ZFS hooks.
+    # On an omarchy-zfs box the fork's installer owns the [omarchy] block and
+    # its order below [omarchy-zfs]; rewriting it would let upstream's
+    # packages win over the fork's. A name no repo there has is left out.
+    if [ "${#unseen[@]}" -gt 0 ] && [ "$kind" = omarchy-zfs ]; then
+        monarchy_skipped "not in any repo on this box: ${unseen[*]}"
+        unseen=()
+    fi
     if [ "${#unseen[@]}" -gt 0 ]; then
         monarchy_load_channel
         monarchy_log "not in the sync DB yet: ${unseen[*]}. Adding the omarchy repo"
@@ -255,10 +288,11 @@ packages_install() {
         monarchy_changed_many installed "pacman packages" "${missing[@]}"
     fi
 
-    if command -v paru &> /dev/null; then
+    local helper
+    if helper=$(packages_aur_helper); then
         missing=()
         for pkg in "${AUR_PACKAGES[@]}"; do
-            paru -Q "$pkg" &> /dev/null || missing+=("$pkg")
+            "$helper" -Q "$pkg" &> /dev/null || missing+=("$pkg")
         done
         if [ "${#missing[@]}" -eq 0 ]; then
             monarchy_step "Building AUR packages" "up to date"
@@ -266,14 +300,12 @@ packages_install() {
             monarchy_step "Building AUR packages"
         fi
         if [ "${#missing[@]}" -gt 0 ]; then
-            # --noprovides: sanoid and sanoid-git both provide sanoid, and
-            # --noconfirm does not answer paru's provider menu.
-            paru -S --noconfirm --noprovides "${missing[@]}"
+            packages_aur_install "${missing[@]}"
             monarchy_changed_many installed "AUR packages" "${missing[@]}"
         fi
     else
         monarchy_step "Building AUR packages"
-        monarchy_warn "paru not found; AUR packages skipped"
+        monarchy_warn "neither paru nor yay found; AUR packages skipped"
     fi
 
     local -a unwanted=()
@@ -325,8 +357,9 @@ packages_install_omarchy_aur() {
         monarchy_log "Omarchy AUR packages skipped (--no-packages)"
         return 0
     fi
-    if ! command -v paru &> /dev/null; then
-        monarchy_warn "paru not found; Omarchy AUR packages skipped"
+    local helper
+    if ! helper=$(packages_aur_helper); then
+        monarchy_warn "neither paru nor yay found; Omarchy AUR packages skipped"
         return 0
     fi
 
@@ -340,7 +373,7 @@ packages_install_omarchy_aur() {
     local pkg
     local -a missing=()
     for pkg in "${OMARCHY_AUR_PACKAGES[@]}"; do
-        paru -Q "$pkg" &> /dev/null || missing+=("$pkg")
+        "$helper" -Q "$pkg" &> /dev/null || missing+=("$pkg")
     done
     [ "${#missing[@]}" -gt 0 ] || return 0
     # One transaction, then one retry each. These are AUR builds and this is
@@ -349,17 +382,17 @@ packages_install_omarchy_aur() {
     # everything else and warned about the one. The batch keeps the common
     # case to one dependency resolution; the fallback keeps the bad case from
     # costing four packages instead of one.
-    if paru -S --noconfirm --noprovides "${missing[@]}" --assume-installed "omarchy=$version"; then
+    if packages_aur_install "${missing[@]}" --assume-installed "omarchy=$version"; then
         monarchy_changed_many installed "Omarchy AUR packages" "${missing[@]}"
         return 0
     fi
     monarchy_log "batch install failed; retrying ${#missing[@]} packages one at a time"
     local -a done_pkgs=()
     for pkg in "${missing[@]}"; do
-        if paru -S --noconfirm --noprovides "$pkg" --assume-installed "omarchy=$version"; then
+        if packages_aur_install "$pkg" --assume-installed "omarchy=$version"; then
             done_pkgs+=("$pkg")
         else
-            monarchy_warn "paru -S $pkg failed"
+            monarchy_warn "$helper -S $pkg failed"
         fi
     done
     monarchy_changed_many installed "Omarchy AUR packages" "${done_pkgs[@]}"

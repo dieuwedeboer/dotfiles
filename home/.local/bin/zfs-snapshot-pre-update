@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DATASET="zpcachyos/ROOT/cos"
-ROOT_DATASET="${DATASET}/root"
+# Read from the box, not named here: the bootable root is whatever / is
+# mounted from, and the snapshot is taken recursively from its parent, which
+# holds the root's siblings (zpcachyos/ROOT/cos holds root and varlog).
+ROOT_DATASET=$(findmnt -n -o SOURCE /)
+if [ "$(findmnt -n -o FSTYPE /)" != zfs ] || [ "${ROOT_DATASET%/*}" = "$ROOT_DATASET" ]; then
+    echo "zfs-snapshot-pre-update: / is not a ZFS dataset below a pool; nothing snapshotted" >&2
+    exit 1
+fi
+DATASET="${ROOT_DATASET%/*}"
 SNAP_PREFIX="pre-update"
 KEEP=3
 DEDUP_WINDOW_MIN=15

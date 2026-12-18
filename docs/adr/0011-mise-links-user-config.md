@@ -1,17 +1,17 @@
-# mise links every dotfile into the checkout; nothing commits but the king
+# mise links every dotfile into the checkout; nothing commits but the admin
 
 Supersedes ADR 0001.
 
 Every file in `home/` is deployed by `mise dot` as a symlink into this
 checkout. `mise/dotfiles.toml` declares one group over `home/`, linked in as
 `~/.config/mise/conf.d/20-dotfiles.toml`; `dotfiles.root` points at the
-checkout's `home/` and is written into the king's own mise config, because
+checkout's `home/` and is written into the admin's own mise config, because
 where the checkout sits is a fact about the box. `household_dotfiles` in
 `lib/household.sh` is the one place that applies them, on every install and
 every update.
 
 A live edit is therefore an edit to the working tree. `git status` shows it,
-and the king commits it or `git checkout`s it away. mise's history is off and
+and the admin commits it or `git checkout`s it away. mise's history is off and
 it never commits; there is no origin and no sync.
 
 ## What this replaces
@@ -71,8 +71,8 @@ be filtered, so `monarchy_strip_marked_blocks` is gone.
   packages. Rollback is `mise dot unapply`, reinstalling chezmoi and
   `chezmoi apply` from the last commit before the switch, or the pre-update
   ZFS snapshot.
-- Dotfiles are applied for the king only, as before. Per-role dotfiles would
-  be one group per role, selected per account in its own mise config, with a
+- Dotfiles are applied for the admin only, as before. Dotfiles for other accounts would
+  be one group per kind of account, selected per account in its own mise config, with a
   checkout every account can read.
 - The Plasma dotfiles were dropped rather than carried over: the household is
   leaving Plasma. Their last copies stay on disk, unmanaged.

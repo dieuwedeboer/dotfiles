@@ -55,25 +55,25 @@ make_root() {
     printf '%s' "$root" >"$T/home/$user/.config/xmcl/root"
 }
 
-make_root king Survival
+make_root dad Survival
 make_root kid Survival
 
-xmcl_ensure_player king
+xmcl_ensure_player dad
 xmcl_ensure_player kid
 
 X=$GAMES_ROOT/xmcl
-[ "$(cat "$X/saves/Survival/level.dat")" = king ] || fail "the first player's world was not kept under its own name"
+[ "$(cat "$X/saves/Survival/level.dat")" = dad ] || fail "the first player's world was not kept under its own name"
 [ "$(cat "$X/saves/Survival (kid)/level.dat")" = kid ] || fail "the second player's world of the same name was not kept beside it"
-[ "$(cat "$X/instances/Minecraft/saves/Own Survival/level.dat")" = king ] || fail "the first player's instance world was not moved"
+[ "$(cat "$X/instances/Minecraft/saves/Own Survival/level.dat")" = dad ] || fail "the first player's instance world was not moved"
 [ "$(cat "$X/instances/Minecraft (kid)/saves/Own Survival/level.dat")" = kid ] || fail "the second player's instance of the same name was not kept beside it"
-[ -f "$X/libraries/lib/king.jar" ] && [ -f "$X/libraries/lib/kid.jar" ] || fail "libraries were not merged from both players"
+[ -f "$X/libraries/lib/dad.jar" ] && [ -f "$X/libraries/lib/kid.jar" ] || fail "libraries were not merged from both players"
 
 inst="$X/instances/Minecraft (kid)"
 [ "$(readlink "$inst/libraries")" = "$X/libraries" ] || fail "the instance's libraries link still points at $(readlink "$inst/libraries")"
 [ "$(jq -r .path "$inst/instance.json")" = "$inst" ] || fail "instance.json path is $(jq -r .path "$inst/instance.json")"
 [ "$(jq -r .java "$inst/instance.json")" = "$X/jre/bin/java" ] || fail "instance.json java is $(jq -r .java "$inst/instance.json")"
 
-for user in king kid; do
+for user in dad kid; do
     [ "$(cat "$T/home/$user/.config/xmcl/root")" = "$X" ] || fail "$user's data location is not $X"
     grep -qxF "$T/home/$user/.config/xmcl/root" "$LOCKED" || fail "$user's data location was not made immutable"
     [ -d "$T/home/$user/.minecraftx.before-monarchy" ] || fail "$user's old root was not kept aside"

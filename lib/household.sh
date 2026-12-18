@@ -17,7 +17,7 @@
 
 # mise links every file in home/ into $HOME, so a live edit is an edit to this
 # checkout and shows up in `git status`. mise never commits and never prompts;
-# the king commits, by hand. See ADR 0011.
+# the admin commits, by hand. See ADR 0011.
 #
 # An older mise rejects [bootstrap.hooks] post-dotfiles, and an unknown key in
 # a conf.d file stops every mise command from parsing -- the coding agents'
@@ -34,7 +34,7 @@ household_dotfiles() {
     monarchy_step "Linking dotfiles"
     local root="$DOTFILES_DIR/home"
     local conf="$HOME/.config/mise/conf.d/20-dotfiles.toml"
-    local have
+    local have first=0
 
     household_retire_chezmoi
 
@@ -49,19 +49,30 @@ household_dotfiles() {
         return 0
     fi
 
+    # No link at all, not merely one into a checkout that has since moved.
+    [ -L "$conf" ] || first=1
     if [ "$(readlink "$conf" 2>/dev/null)" != "$DOTFILES_DIR/mise/dotfiles.toml" ]; then
         mkdir -p "$(dirname "$conf")"
         ln -sfn "$DOTFILES_DIR/mise/dotfiles.toml" "$conf"
         monarchy_changed "linked $conf"
     fi
     # Where the checkout sits is a fact about the box, so it goes in the
-    # king's ~/.config/mise/config.toml and never in the repo.
+    # admin's ~/.config/mise/config.toml and never in the repo.
     if [ "$(household_mise settings get dotfiles.root 2>/dev/null)" != "$root" ]; then
         household_mise settings set dotfiles.root "$root"
         monarchy_changed "set mise dotfiles.root to $root"
     fi
 
-    household_dotfiles_fold_back "$root" || return 0
+    # The first link on a box: what is in $HOME came with the box (Omarchy's
+    # seeds, the installer's defaults), not from this checkout, so the
+    # checkout wins and the box's copies are kept beside it. After that, a
+    # file where a link should be is a live edit, and folds back.
+    if [ "$first" = 1 ]; then
+        household_dotfiles_set_aside "$root" \
+            "${XDG_STATE_HOME:-$HOME/.local/state}/monarchy/dotfiles-before/$(date +%Y%m%d-%H%M%S)"
+    else
+        household_dotfiles_fold_back "$root" || return 0
+    fi
 
     local before=0
     household_mise dot status --missing >/dev/null 2>&1 || before=1
@@ -121,6 +132,29 @@ household_dotfiles_fold_back() {
         monarchy_warn "these and their sources in $root both have uncommitted changes:$conflict. Keep one, then re-run; dotfiles not applied"
         return 1
     fi
+}
+
+# Move every regular file in $HOME that home/ would link over, and whose
+# content differs, into $2 under its own relative path. mise's --force would
+# otherwise delete it, and on a first link nothing else has a copy.
+household_dotfiles_set_aside() {
+    local root=$1 backup=$2 rel target src
+    local -a moved=()
+    while IFS= read -r -d '' rel; do
+        rel=${rel#./}
+        [ "$rel" != .claude/settings.json ] || continue
+        target="$HOME/$rel"
+        src=$(readlink -f "$root/$rel")
+        if [ -L "$target" ] || [ ! -f "$target" ]; then
+            continue
+        fi
+        cmp -s "$target" "$src" && continue
+        mkdir -p "$(dirname "$backup/$rel")"
+        mv -- "$target" "$backup/$rel"
+        moved+=("$target")
+    done < <(cd "$root" && find . \( -type f -o -type l \) -print0)
+    [ "${#moved[@]}" -gt 0 ] || return 0
+    monarchy_changed "first link: set aside ${#moved[@]} of this box's own files in $backup: $(monarchy_ui_some "${moved[@]}")"
 }
 
 # What chezmoi left behind that would otherwise keep running: the source link
@@ -211,11 +245,23 @@ household_tweaks() {
     fi
 }
 
+# Two layers. The user layer -- packages, agents, dotfiles, services,
+# firewall, hardware quirks -- is true of any ZFS box running Omarchy. The
+# system layer -- rEFInd, initramfs and console tweaks, sanoid and the kernel
+# hooks, the shared game datasets -- is written against the CachyOS pool
+# layout and the ZFSBootMenu boot chain, so it runs on a Monarchy box only.
+# An omarchy-zfs box gets the user layer and nothing else (ADR 0018).
 household_refresh() {
+    local kind=${MONARCHY_BOX:-$(monarchy_box_kind)}
+    case "$kind" in
+        monarchy | omarchy-zfs) ;;
+        *) monarchy_die "not a Monarchy or omarchy-zfs box; nothing applied (ADR 0018)" ;;
+    esac
+
     monarchy_section "Home base" "$MONARCHY_UI_ICON_HOME"
 
     # packages_install emits its own steps: pacman, AUR, unwanted.
-    packages_install
+    packages_install "$kind"
 
     # shellcheck source=agents.sh
     source "$LIB_DIR/agents.sh"
@@ -228,6 +274,15 @@ household_refresh() {
 
     monarchy_step "Installing agent tools"
     agents_install_tools
+
+    if [ "$kind" = omarchy-zfs ]; then
+        household_services
+        household_firewall
+        monarchy_step "Applying hardware quirks"
+        "$DOTFILES_DIR/hardware/apply.sh"
+        monarchy_left_alone "omarchy-zfs box: rEFInd, system tweaks, ZFS snapshots and kernel hooks, game libraries; the fork owns the system layer (ADR 0018)"
+        return 0
+    fi
 
     monarchy_step "Theming rEFInd"
     # refind.sh is a subprocess, so its ledger does not reach this summary.

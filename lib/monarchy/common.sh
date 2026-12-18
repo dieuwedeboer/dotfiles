@@ -405,6 +405,41 @@ monarchy_assert_zfs_layout() {
     [ "$source" != "zroot/ROOT/default" ] || monarchy_die "refusing Omarchy-native dataset $source"
 }
 
+# Which kind of box this is, read from the box rather than recorded anywhere
+# (ADR 0018, after ADR 0009's channel):
+#
+#   monarchy     CachyOS on a ZFS root: the household layer, then the overlay.
+#   omarchy-zfs  built from omarchy-on-zfs, the fork that carries ZFS inside
+#                Omarchy itself: the household's user layer only. The fork
+#                already patches what the overlay patches, so the overlay's
+#                guards refuse it, rightly.
+#   unknown      neither. Nothing runs, the household refresh included.
+#
+# [omarchy-zfs] is checked first because it is what the fork's installer
+# writes and what keeps its packages winning over [omarchy]. A fork box that
+# later takes the CachyOS kernels keeps that section, and its os-release
+# still says omarchy, so it stays this kind.
+monarchy_box_kind() {
+    local os_release=${MONARCHY_OS_RELEASE:-/etc/os-release}
+    local conf=${MONARCHY_PACMAN_CONF:-/etc/pacman.conf}
+    local fstype id
+    fstype=${MONARCHY_ROOT_FSTYPE:-$(findmnt -n -o FSTYPE / 2>/dev/null || true)}
+    if [ "$fstype" != zfs ]; then
+        echo unknown
+        return 0
+    fi
+    if grep -q '^\[omarchy-zfs\]' "$conf" 2>/dev/null; then
+        echo omarchy-zfs
+        return 0
+    fi
+    id=$(awk -F= '$1=="ID"{gsub(/"/,""); print $2}' "$os_release" 2>/dev/null || true)
+    if [ "$id" = cachyos ]; then
+        echo monarchy
+        return 0
+    fi
+    echo unknown
+}
+
 monarchy_assert_os_release() {
     local id
     id=$(awk -F= '$1=="ID"{gsub(/"/,""); print $2}' /etc/os-release 2>/dev/null || true)
@@ -552,7 +587,7 @@ monarchy_disable_omarchy_update_guard() {
 # For those the ledger is the marker. It lives in the user's state directory,
 # next to the migration markers Omarchy itself keeps, because which widgets
 # and packages this person wants is a fact about this account -- not about
-# this repo, which holds only what each role gets.
+# this repo.
 # The two inventories the ledger governs, named here rather than inline at
 # their call sites so the bootstrap below and the seeding itself cannot drift
 # into disagreeing about what a seeded box has had done to it.

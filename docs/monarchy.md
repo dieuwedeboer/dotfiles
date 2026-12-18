@@ -309,7 +309,7 @@ a pacman-owned path now, so check and apply read the same tree and every
 function check reaches also runs during apply. Units whose input is not yet on
 disk return early instead.
 
-King-only user setup (`monarchy_setup_user`): seed `~/.config/hypr/*` if missing, `monarchy/hypr/` modules (below), Super+Ctrl+U bind, Super+Shift+E emacsclient (replaces HEY), unbind leftover HEY calendar/compose chords, branding (`logo.txt` → `screensaver.txt`, `icon.txt` → `about.txt`), no `TERMINAL=` override, plugins from `monarchy/plugins`, `omarchy-refresh-applications` (mise agent stubs + webapps), drop `monarchy/applications.drop` (Basecamp, HEY), `omarchy-pkg-add` of `MONARCHY_SEEDED_PKGS` (spotify, signal-desktop, cursor-bin, cursor-cli, omakade), `omarchy-install-browser chrome`, `mise use -g bun`, `emacs-wayland` plus `berenddeboer/omarchy-emacs-theme` (`~/.config/emacs/` from the dotfiles), mark first-run done. Does not copy `default/`, `shell/`, or `bin/` into the home directory. Quickshell is launched with `-p "$OMARCHY_PATH/shell"`.
+Admin-only user setup (`monarchy_setup_user`): seed `~/.config/hypr/*` if missing, `monarchy/hypr/` modules (below), Super+Ctrl+U bind, Super+Shift+E emacsclient (replaces HEY), unbind leftover HEY calendar/compose chords, branding (`logo.txt` → `screensaver.txt`, `icon.txt` → `about.txt`), no `TERMINAL=` override, plugins from `monarchy/plugins`, `omarchy-refresh-applications` (mise agent stubs + webapps), drop `monarchy/applications.drop` (Basecamp, HEY), `omarchy-pkg-add` of `MONARCHY_SEEDED_PKGS` (spotify, signal-desktop, cursor-bin, cursor-cli, omakade), `omarchy-install-browser chrome`, `mise use -g bun`, `emacs-wayland` plus `berenddeboer/omarchy-emacs-theme` (`~/.config/emacs/` from the dotfiles), mark first-run done. Does not copy `default/`, `shell/`, or `bin/` into the home directory. Quickshell is launched with `-p "$OMARCHY_PATH/shell"`.
 
 ### Hyprland modules
 
@@ -401,18 +401,15 @@ monarchy/
   logind/
 ```
 
-### Roles
+### Login screens
 
-Every account holds one role, defined in `CONTEXT.md`: king, queen, kid, serf.
-Membership lives in `/etc/monarchy/users.conf` on each box, two columns,
-`username role`, written by `monarchy-user-setup`. It is never committed:
+`/etc/monarchy/users.conf` on each box gives each person a login screen,
+`<username> <vt>`, written by `monarchy-user-setup`. It is never committed:
 usernames are personal information and this repo is public. The repo ships
-`monarchy/users.conf.example` with the role words as placeholder usernames.
+`monarchy/users.conf.example` with placeholder usernames. There are no roles
+(`CONTEXT.md`); every human account is in the `games` group.
 
-An account absent from the file is a serf. That is a valid state, not an error,
-and nothing is done to serfs beyond the defaults.
-
-Session does not follow from role. Every account gets Omarchy:
+Every account gets Omarchy:
 `monarchy_install_omarchy_session` writes AccountsService `Session=omarchy.desktop`
 for every account from UID 1000, and the greeter picks Omarchy whenever a user
 is selected. Plasma, which the CachyOS install brings, is removed as unwanted
@@ -585,7 +582,7 @@ Details and remaining ZBM UI work: `docs/boot-flow.md`.
 | SDDM theme | `monarchy/sddm/theme/` (Omarchy's theme as 4.6.0rc1 shipped it; rc2 moved to greetd and dropped it) plus `monarchy/sddm/Main.qml` | `/usr/share/sddm/themes/omarchy/` | `monarchy_refresh_sddm` |
 | SDDM conf | `monarchy/sddm/zz-omarchy-sddm.conf` | `/etc/sddm.conf.d/zz-omarchy-sddm.conf` | `monarchy_keep_sddm` |
 | Session desktop | `monarchy/omarchy.desktop` | `/usr/share/wayland-sessions/omarchy.desktop` | `monarchy_install_omarchy_session` |
-| King branding | clone `logo.txt` → `screensaver.txt`, `icon.txt` → `about.txt` | `~/.config/omarchy/branding/` | `monarchy_setup_user` |
+| Admin branding | clone `logo.txt` → `screensaver.txt`, `icon.txt` → `about.txt` | `~/.config/omarchy/branding/` | `monarchy_setup_user` |
 
 ## On disk after apply
 
@@ -606,7 +603,7 @@ ZFS datasets do not change: `zpcachyos/ROOT/cos/{root,home,varcache,varlog}`. Po
 | `/etc/systemd/logind.conf.d/10-monarchy-ignore-power-button.conf` | `HandlePowerKey=ignore`. A Bluetooth headset KEY_POWER has shut a host down. Shutdown is the System menu. |
 | `/usr/share/uwsm/env.d/10-monarchy` | working-prefix bootstrap + mise |
 | `/usr/share/plymouth/themes/omarchy/` | Omarchy Plymouth theme |
-| `~/.config/omarchy/plugins/<id>/` | User plugin checkouts. Not dotfiles. King only. |
+| `~/.config/omarchy/plugins/<id>/` | User plugin checkouts. Not dotfiles. Admin only. |
 | `/root/.local/bin/zfs-snapshot-pre-update.sh` | snapshot helper. Required. |
 | `/var/log/monarchy-setup.log` | setup + stub invocations, for whoever administers the box |
 | `journalctl -t monarchy` | the same lines whenever the file cannot be written, and every deny-stub block from any account |
@@ -638,4 +635,4 @@ Rollback: boot `zpcachyos/ROOT/cos/root@pre-update-*` from ZFSBootMenu, or clone
 
 Upstream Omarchy hardcodes Limine and Btrfs, and `omarchy-settings` rewrites `/etc` from its scriptlet. That is why `omarchy-settings-monarchy` and `monarchy-boot-stub` exist. PAM homes, a plymouth-before-zfs mkinitcpio rewrite, and archzfs stay refused regardless.
 
-NVIDIA and Tuxedo/Clevo quirks stay in `hardware/system76-bonw9/apply.sh` / `chwd`. The king's fish, paru, tealdeer, nvim dotfiles, ghostty, docker group, and per-box ufw enable/disable stay.
+NVIDIA and Tuxedo/Clevo quirks stay in `hardware/system76-bonw9/apply.sh` / `chwd`. The admin's fish, paru, tealdeer, nvim dotfiles, ghostty, docker group, and per-box ufw enable/disable stay.

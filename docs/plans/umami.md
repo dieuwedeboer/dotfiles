@@ -34,7 +34,7 @@ umami is a desktop layer only. It does not touch `pacman.conf`, the bootloader, 
 | --- | --- | --- |
 | Tree | Full real copy, `cp -rL --reflink=auto`, staged then swapped atomically | Symlink farm into `/usr/share/omarchy`; `bin/` mirrored with `cp -srT`; `shell/` and `default/` exploded only where patched |
 | Patches | One generic compositor, ~660 lines of Python, driven by the recipe | Bespoke code per patch: `overlay-lock.py` (228 lines), `overlay-power.py` (222), launcher hides, agent marks, in `overlay.sh` |
-| Hyprland | Generated `default/hypr/flavor.lua` in the tree, loaded after Omarchy's defaults and before the theme and `~/.config/hypr` | `monarchy/hypr/*.lua` copied into the king's `~/.config/hypr` and required from a `BEGIN monarchy` block |
+| Hyprland | Generated `default/hypr/flavor.lua` in the tree, loaded after Omarchy's defaults and before the theme and `~/.config/hypr` | `monarchy/hypr/*.lua` copied into the admin's `~/.config/hypr` and required from a `BEGIN monarchy` block |
 
 The full copy costs disk unless reflink shares blocks (whether it does on our pools is an open question below), but it removes a class of bug we have paid for: the shell fingerprint has to be measured across two overlay steps, and `PluginRegistry` does not follow directory symlinks, so `shell/plugins` had to be copied whole anyway.
 
@@ -62,7 +62,7 @@ Our strictness is right for brick paths (Limine, snapper, `pacman.conf`), and no
 | --- | --- | --- |
 | Pin | Full commit in the recipe | Unpinned `git clone` of the default branch |
 | Vetting | `omarchy-git-url-check`, then `omarchy-plugin-validate`, refuses if the checker is missing | `monarchy_validate_plugin_dir` (plugin validate) |
-| Consent | Per user, at login, Omarchy's own warning, a No is remembered | King's apply; updates shown as a diff and confirmed |
+| Consent | Per user, at login, Omarchy's own warning, a No is remembered | The admin's apply; updates shown as a diff and confirmed |
 | Removal | Plugins the old flavor installed offered for removal once | Drop the row, then `omarchy plugin remove` by hand |
 
 Both refuse to put third-party plugins in the root-owned tree, for the same reason: built-ins get every capability their manifest asks for.
@@ -71,7 +71,7 @@ Both refuse to put third-party plugins in the root-owned tree, for the same reas
 
 umami has two strengths for anything it sets. A **default** is applied once per user, tracked per entry in `~/.local/state/umami/defaults.json`, and re-applied only when the flavor changes that value; this is our seed ledger and ADR 0002 under another name. A **lock** comes back every login: `locked = true` Hyprland settings and binds go in `flavor-locked.lua`, loaded at the end of `toggles.lua`, which `hyprland.lua` requires *after* the user's own files, so the flavor wins. `shell.plugins.remove` takes a widget out of the tree so there is nothing to enable.
 
-That is the shape `CONTEXT.md` reserves for the **kid** role ("future restrictions hang off this role"). umami's locks are machine-wide; ours would need to be per role. Kid defaulted to Plasma until 28 November 2026, so there has been no demand yet.
+That is the shape a restriction for kids' accounts would take. umami's locks are machine-wide; ours would need to be per account, and there are no roles to hang them off since 19 December 2026 (`CONTEXT.md`). There has been no demand yet; when there is, a kid marker comes back with it.
 
 ### Reporting
 
@@ -85,8 +85,8 @@ That is the shape `CONTEXT.md` reserves for the **kid** role ("future restrictio
 4. **One anchored-patch helper.** Replace the per-file Python with a small table-driven helper: file, anchor that must occur exactly once, replacement. umami's `patch` and `diff` (with fallback `sources`, the first that applies wins) are the model. The `diff` form would have let us carry the Qt 6.12 `Color` fix as a patch instead of moving a box to edge (ADR 0003-track-omarchy-dev-on-edge rejected patching because it dirtied `pacman -Qkk`; a patched *copy* does not).
 5. **Pin plugin commits.** Add an optional commit column to `monarchy/plugins` and run `omarchy-git-url-check` before cloning. Updates move the pin, not the branch.
 6. **A `--diff` against stock.** List every file under `$OMARCHY_PATH` that is not a symlink to, or byte-identical with, `/usr/share/omarchy`. Makes "what does this box change" one command.
-7. **Generated Hyprland module in the tree** instead of `BEGIN` blocks in the king's home directory. Only worth it if more than one role runs Omarchy, or if kid locks arrive.
-8. **Per-role locks for kid**, using the `toggles.lua` load order. Wait for a real restriction to ask for it.
+7. **Generated Hyprland module in the tree** instead of `BEGIN` blocks in the admin's home directory. Only worth it if kid locks arrive.
+8. **Locks for kids' accounts**, using the `toggles.lua` load order. Wait for a real restriction to ask for it.
 
 ## Not recommended: running umami itself
 

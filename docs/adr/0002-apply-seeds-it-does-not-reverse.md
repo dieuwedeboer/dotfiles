@@ -3,11 +3,11 @@
 Monarchy apply may turn on a thing that has never been on. It may not turn
 back on a thing that was on and is now off.
 
-The repo declares what a role gets when it gets it. It does not declare what
+The repo declares what an account gets when it gets it. It does not declare what
 the person at the keyboard must keep. Which bar widgets, which background
 services and which optional applications this account wants are facts about
-the account, in the same way that who is king is a fact about a machine and
-lives in `/etc/monarchy/users.conf` rather than here. An apply that re-imposes
+the account, in the same way that who logs in on which screen is a fact about
+a machine and lives in `/etc/monarchy/users.conf` rather than here. An apply that re-imposes
 them is not enforcing a standard; it is overruling a decision it has no record
 of, on a box it does not know the history of.
 

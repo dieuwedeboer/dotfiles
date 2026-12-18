@@ -119,7 +119,7 @@ monarchy_unit_label() {
         session) echo "Registering the Omarchy session" ;;
         logind) echo "Setting the power key and lid" ;;
         portals) echo "Setting portals and environment" ;;
-        user) echo "Setting up the king's account" ;;
+        user) echo "Setting up the admin's account" ;;
         splash) echo "Setting the boot splash" ;;
         *) echo "$1" ;;
     esac
@@ -320,7 +320,7 @@ monarchy_portals_apply() {
     monarchy_install_hyprland_portals
 }
 
-# ---- user: the king's account ------------------------------------------
+# ---- user: the admin's account ------------------------------------------
 
 monarchy_user_check() {
     monarchy_check_plugins

@@ -67,7 +67,7 @@ ACL, and each apply repaired the modes. Between applies that did not hold.
   by following their `content_log.txt`. Not needed for the same reason, and
   it depends on Steam's log wording.
 - **bindfs with forced ownership.** Puts a FUSE layer under every game read.
-  Declined by the king on 12 December 2026.
+  Declined by the admin on 12 December 2026.
 - **Watching every directory with inotify.** Fixes modes within a second, but
   needs a watch on tens of thousands of directories, and a second is not
   needed: harm comes only when a different player's Steam reads those files
