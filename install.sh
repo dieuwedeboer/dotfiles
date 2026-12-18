@@ -138,7 +138,7 @@ source "$LIB_DIR/household.sh"
 # whether monarchy had looked at something and declined, or never looked.
 # The keepalive is stopped first so nothing elevated outlives the run.
 # shellcheck disable=SC2154
-trap 'monarchy_rc=$?; monarchy_sudo_release || true; monarchy_restart_shell_on_exit; monarchy_report_incomplete; monarchy_summary; monarchy_offer_agent "$monarchy_rc"' EXIT
+trap 'monarchy_rc=$?; monarchy_sudo_release || true; monarchy_restart_shell_on_exit; monarchy_report_incomplete; monarchy_record_outcome "$monarchy_rc" "$MODE"; monarchy_summary; monarchy_offer_agent "$monarchy_rc"' EXIT
 
 monarchy_cli() {
     case "$1" in

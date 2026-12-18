@@ -11,6 +11,9 @@ monarchy_wrap_stub_for() {
         omarchy-update)
             printf '%s\n' "$monarchy_lib_dir/stubs/wrap-update.sh"
             ;;
+        omarchy-update-available)
+            printf '%s\n' "$monarchy_lib_dir/stubs/wrap-update-available.sh"
+            ;;
         omarchy-disk-speedtest)
             printf '%s\n' "$monarchy_lib_dir/stubs/wrap-disk-speedtest.sh"
             ;;

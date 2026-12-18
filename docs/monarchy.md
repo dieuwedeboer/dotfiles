@@ -118,6 +118,7 @@ A sparse overlay broke all five silently. The one that mattered was the first: `
 
 Wraps:
 
+- `omarchy-update-available` → the packaged check, plus a reason line and exit 0 while `~/.local/state/monarchy/apply-incomplete` or `last-run-stopped` is present. The bar's stock `omarchy.system-update` icon runs it, and its click runs `omarchy-update`, so a run that stopped partway stays one click from a retry. Stock sees only a new `omarchy` package. Every update or apply ends by asking that widget to check again.
 - `omarchy-update` / `omarchy-update-system-pkgs` → `monarchy-update`. The Omarchy menu still calls these names. The command to type is `monarchy-update`.
 - `omarchy-boot-cmdline` → a named group of kernel parameters on the pool's `org.zfsbootmenu:commandline`, recorded in `org.monarchy:cmdline-*` properties so `get` and `unset` find it. A group never removes a parameter it did not add. Dry runs into scratch drop-in directories go to the packaged script. ADR 0005.
 - `omarchy-apply-gpu-memory` → the packaged binary, unchanged, through the wrap above.

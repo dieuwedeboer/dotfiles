@@ -247,6 +247,28 @@ monarchy_clear_incomplete() {
     rm -f "$MONARCHY_INCOMPLETE"
 }
 
+# Left by an update or apply that exited non-zero, and cleared by one that
+# finished whole. The bar's update icon reads it through the
+# omarchy-update-available wrap, so a stopped run stays one click from a retry
+# after its window and notification are gone. Ctrl-C is the person's own
+# choice and leaves it as it was.
+MONARCHY_STOPPED="${MONARCHY_STOPPED:-${XDG_STATE_HOME:-$HOME/.local/state}/monarchy/last-run-stopped}"
+
+monarchy_record_outcome() {
+    local rc=$1 mode=$2
+    case "$mode" in update | apply | full) ;; *) return 0 ;; esac
+    [ "${EUID:-$(id -u)}" -ne 0 ] || return 0
+    if [ "$rc" -eq 0 ]; then
+        [ -n "${MONARCHY_ONLY:-}" ] || rm -f "$MONARCHY_STOPPED"
+    elif [ "$rc" -ne 130 ]; then
+        mkdir -p "$(dirname "$MONARCHY_STOPPED")"
+        printf '%s exited %s\n' "$(date -Iseconds)" "$rc" >"$MONARCHY_STOPPED"
+    fi
+    command -v omarchy-shell >/dev/null 2>&1 \
+        && omarchy-shell -q omarchy.system-update refresh >/dev/null 2>&1 </dev/null
+    return 0
+}
+
 monarchy_report_incomplete() {
     [ -f "$MONARCHY_INCOMPLETE" ] || return 0
     monarchy_warn "Omarchy's update landed but monarchy was not applied over it; run: monarchy-update --no-omarchy-update"

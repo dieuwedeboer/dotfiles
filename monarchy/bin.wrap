@@ -11,6 +11,7 @@ omarchy-snapshot
 omarchy-sudo-passwordless
 omarchy-update
 omarchy-update-analyze-logs
+omarchy-update-available
 omarchy-version
 omarchy-version-branch
 omarchy-version-channel
