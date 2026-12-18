@@ -1,7 +1,9 @@
 omarchy-agent-skills-link
 omarchy-agent-usage-update
+omarchy-apply-gpu-memory
 omarchy-battery-status
 omarchy-boot-backend
+omarchy-boot-cmdline
 omarchy-boot-rebuild
 omarchy-disk-speedtest
 omarchy-migrate

@@ -210,3 +210,14 @@
 # no box has either. omarchy-hibernation-setup, which it would call, exits on
 # omarchy-boot-backend none anyway.
 1792965062.sh
+# GPU memory: raise ttm.pages_limit for integrated AMD and Intel (xe) graphics,
+# and take the raise back from discrete AMD cards. omarchy-apply-gpu-memory
+# raises it only when every AMD GPU is an APU (4.6.1), and the parameter lands
+# in org.zfsbootmenu:commandline through the omarchy-boot-cmdline wrap. The two
+# dry runs in scratch directories pass through to the packaged script. The
+# rebuild they ask for is the mkinitcpio -P wrap, harmless. On the household
+# boxes (i915, or i915 with a discrete AMD card) each exits without setting
+# anything.
+1794855305.sh
+1795354093.sh
+1796559010.sh

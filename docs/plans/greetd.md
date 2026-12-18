@@ -46,17 +46,16 @@ Plymouth gives way to `omarchy-splash`. The initramfs stops being Monarchy's own
 
 ## Boot commands
 
-- **`omarchy-boot-cmdline` becomes a `bin.alias`.** A named group of parameters is written into `org.zfsbootmenu:commandline` on the pool, where `lib/zbm/boot.sh` merges its own and every boot environment inherits it, `get` and `unset` read and remove that group, and no boot image needs rebuilding. Omarchy's kernel-parameter migrations can then run here. The three denied for going through it (`1794855305.sh`, `1795354093.sh`, `1796559010.sh`) are re-read when it lands, not moved automatically: the AMD one's test also matches discrete cards.
-- **`omarchy-hibernation-setup` and `-remove` leave `bin.deny`.** Both exit on `none` by themselves, so `1792965062.sh` is re-read with them.
-- **Gone upstream, removed now:** `bin.wrap` rows `omarchy-keyboard-toprow`, `omarchy-plymouth-reset`, `omarchy-plymouth-set`, `omarchy-refresh-plymouth`, `omarchy-refresh-sddm`, and `bin.deny` row `omarchy-setup-direct-boot`, with their stubs.
-- **A stale skip, removed now:** the `settings.skip` row for `usr/share/omarchy/default/systemd/zram-generator.conf.d/90-omarchy.conf`. Its comment says CachyOS owns zram, but Omarchy's live copy moved to `/usr/lib/systemd/zram-generator.conf.d/90-omarchy.conf`, which the row does not match: that file overrides CachyOS's base config and is what runs (8 GiB, lzo-rle, `discard=pages`). The row skips only a reference copy.
+- **Done 18 December 2026:** `omarchy-boot-cmdline` is a `bin.wrap` onto `org.zfsbootmenu:commandline` on the pool (ADR 0005), not a `bin.alias`, because Omarchy ships the name. `omarchy-apply-gpu-memory` is a passthrough wrap: since 4.6.1 it leaves discrete AMD cards alone. The three GPU memory migrations and `1792965062.sh` are in `migrations.allow`. `omarchy-hibernation-setup` and `-remove` left `bin.deny`.
+- **Gone upstream, removed 18 December 2026:** `bin.wrap` rows `omarchy-keyboard-toprow`, `omarchy-plymouth-reset`, `omarchy-plymouth-set`, `omarchy-refresh-plymouth`, `omarchy-refresh-sddm`, and `bin.deny` row `omarchy-setup-direct-boot`, with their stubs.
+- **A stale skip, removed 18 December 2026:** the `settings.skip` row for `usr/share/omarchy/default/systemd/zram-generator.conf.d/90-omarchy.conf`. Its comment says CachyOS owns zram, but Omarchy's live copy moved to `/usr/lib/systemd/zram-generator.conf.d/90-omarchy.conf`, which the row does not match: that file overrides CachyOS's base config and is what runs (8 GiB, lzo-rle, `discard=pages`). The row skips only a reference copy.
 
 ## The work, in order
 
-1. **Dead rows.** The six rows and the zram skip above. No behaviour changes.
+1. **Dead rows.** Done.
 2. **greetd.** The VT column in `users.conf` and `monarchy-user-setup`, greetd on VT 1 through `omarchy-system-login`, the `greetd@` instances, SDDM disabled, the legend on the lock and the greeter, and the removals listed above. `monarchy_assert_sddm_runtime` becomes an assertion that `display-manager.service` is greetd and that every assigned person has a greeter on their VT. The theme step's root prompt (`omarchy-theme-set-splash-colors` goes through pkexec for accounts outside wheel) is settled before any kid logs in at greetd: either a polkit rule for that one helper, or skip it outside wheel.
 3. **Splash and initramfs.** The drop-in, the image check, the HOOKS swap, the removals.
-4. **Boot commands.** The `omarchy-boot-cmdline` alias and the hibernation rows, then the four migrations re-read.
+4. **Boot commands.** Done.
 5. **Docs.** `docs/boot-flow.md`, `docs/monarchy.md`, `docs/monarchy-clashes.md`, `docs/monarchy-install.md`, `README.md`, and the `Exec=` and greeter wording in ADRs 0002 and 0003, once the code they describe has changed.
 
 Steps 2 and 3 roll out like a kernel: one box with a fallback kernel and a known-good snapshot, then the others. The greeter and the initramfs are both brick paths.
@@ -68,7 +67,7 @@ Per `CODING_STANDARDS.md`, only the stranding surface:
 - Each assigned person gets a greetd config naming them on their VT, and VT 1 is `display-manager.service`.
 - No greetd instance is configured with autologin, and no two instances share a VT or a person.
 - A host image without the `zfs` hook or the keyfile fails apply.
-- The `omarchy-boot-cmdline` alias leaves every parameter it did not set on the pool property.
+- The `omarchy-boot-cmdline` wrap leaves every parameter it did not set on the pool property (`tests/monarchy/test-boot-cmdline.sh`).
 
 ## To verify on the first box
 

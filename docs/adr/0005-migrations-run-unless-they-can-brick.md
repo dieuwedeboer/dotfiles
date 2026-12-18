@@ -72,12 +72,18 @@ drop-ins that `settings.skip` removes, so `lib/zbm/boot.sh` merges them into
 that property.
 
 `omarchy-boot-cmdline`, the one way Omarchy sets a named group of parameters,
-is mapped onto the same property through `bin.alias`, decided 18 December 2026
-(`docs/plans/greetd.md`). Until then it is denied. On a box whose boot loader
-Omarchy does not manage it falls back to writing a Limine drop-in nothing
-reads, so the parameters would silently never apply. With the alias, the
-migrations that change parameters run here; the ones denied for calling it are
-read again when it lands.
+is a `bin.wrap` onto the same property (`lib/monarchy/stubs/wrap-boot-cmdline.sh`,
+decided 18 December 2026). Each group is recorded in `org.monarchy:` user
+properties on the pool, and the command line is rebuilt as the parameters no
+group added followed by every group's, so a group never takes away a
+parameter it did not add. A caller that points Omarchy's drop-in directories
+at scratch directories, to work out what would be set, gets the packaged
+script there. It is a wrap rather than a `bin.alias` because Omarchy ships the
+name, and a wrap keeps migrations that call it held for a human to read.
+
+Unwrapped, on a box whose boot loader Omarchy does not manage, it falls back
+to writing a Limine drop-in that nothing reads, so the parameters would
+silently never apply.
 
 ## Considered
 

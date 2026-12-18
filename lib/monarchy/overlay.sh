@@ -38,7 +38,10 @@ monarchy_wrap_stub_for() {
         omarchy-boot-rebuild)
             printf '%s\n' "$monarchy_lib_dir/stubs/alias-limine-mkinitcpio.sh"
             ;;
-        omarchy-boot-backend|omarchy-update-analyze-logs)
+        omarchy-boot-cmdline)
+            printf '%s\n' "$monarchy_lib_dir/stubs/wrap-boot-cmdline.sh"
+            ;;
+        omarchy-boot-backend|omarchy-update-analyze-logs|omarchy-apply-gpu-memory)
             printf '%s\n' "$monarchy_lib_dir/stubs/wrap-passthrough.sh"
             ;;
         *)

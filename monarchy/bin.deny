@@ -1,8 +1,6 @@
-omarchy-apply-gpu-memory
 omarchy-apply-hardware
 omarchy-apply-pacman
 omarchy-apply-system
-omarchy-boot-cmdline
 omarchy-boot-switch
 omarchy-channel-set
 omarchy-dev-link
