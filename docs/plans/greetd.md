@@ -1,6 +1,6 @@
 # Plan: take Omarchy's login screen, boot splash and boot tools
 
-- **Status:** approved 18 December 2026. Steps 1 and 4 done; step 2 written and tested without a reboot, waiting for its first box; step 3 not started.
+- **Status:** approved 18 December 2026. Steps 1 and 4 done; step 2 running on its first box since 18 December 2026; step 3 not started.
 - **Audience:** whoever moves Monarchy off SDDM and Plymouth
 - **Source:** Omarchy 4.6.1 on stable (`omarchy`, `omarchy-settings` 4.6.1-1), read on 18 December 2026: `bin/omarchy-system-login`, `bin/omarchy-system-login-recover`, `bin/omarchy-boot-backend`, `bin/omarchy-boot-cmdline`, `bin/omarchy-boot-switch`, `bin/omarchy-hibernation-setup`, `default/splash/{greeter,greeter.lua,login-session,ui/greeter.qml}`, `etc/mkinitcpio.conf.d/*`, `etc/systemd/system/{greetd.service.d,omarchy-splash-hold.service,systemd-user-sessions.service}`, migration `1795834060.sh`, and greetd(1) and greetd(5) from greetd 0.10.3.
 
@@ -67,7 +67,7 @@ Plymouth gives way to `omarchy-splash`. The initramfs stops being Monarchy's own
 ## The work, in order
 
 1. **Dead rows.** Done.
-2. **greetd.** Written 18 December 2026 (`lib/monarchy/greetd.sh`, `tests/monarchy/test-greetd.sh`), behind `/etc/monarchy/display-manager`. Still to do: the first box; then, once every box has moved, the SDDM removals listed above. The theme step's root prompt (`omarchy-theme-set-splash-colors` goes through pkexec for accounts outside wheel) is settled before any kid logs in at greetd: either a polkit rule for that one helper, or skip it outside wheel.
+2. **greetd.** Written 18 December 2026 (`lib/monarchy/greetd.sh`, `tests/monarchy/test-greetd.sh`), behind `/etc/monarchy/display-manager`. First box 18 December 2026: three people on F1 to F3, each greeter and the legend showed, F1 to F6 switched freely. The first boot booted to frozen text: the greeter copy named the temporary folder it was built in, so Hyprland refused it and systemd gave up on greetd. Each greetd now starts the getty on its own VT once systemd gives up (`monarchy/greetd/30-monarchy-fallback.conf`, `OnFailure=` in `greetd@.service`), so a broken greeter leaves a login prompt. Still to do: the other boxes; then, once every box has moved, the SDDM removals listed above. No theme root prompt for kids: `omarchy-theme-set-splash` exits for accounts outside wheel, so their theme stays their own, and the login screens and splash wear whichever wheel account's theme changed last.
 3. **Splash and initramfs.** The drop-in, the image check, the HOOKS swap, the removals.
 4. **Boot commands.** Done.
 5. **Docs.** `docs/boot-flow.md`, `docs/monarchy.md`, `docs/monarchy-clashes.md`, `docs/monarchy-install.md`, `README.md`, and the `Exec=` and greeter wording in ADRs 0002 and 0003, once the code they describe has changed.
@@ -86,11 +86,9 @@ Per `CODING_STANDARDS.md`, only the stranding surface:
 
 ## To verify on the first box
 
-- The greeter copy runs at all: it was built against 4.6.1 and parsed, never started. Whether Quickshell follows the linked `ui/` files, and how the two-line message sits under the field.
-
+- Confirmed 18 December 2026: the greeter copy runs, with its linked `ui/` files, and the message sits under the field; F1 to F6 switch freely. An idle greeter holds about 370 MiB (Hyprland, Quickshell, Xwayland, portals) and no CPU; it starts when someone first switches to its VT and stays until a session takes the VT.
 - Ctrl+Alt+F*n* while Omarchy's lock screen holds the session.
 - Whether `switch = false` waits again after a session on that VT ends, or starts the greeter in the background.
-- Memory held by a greeter left running on a VT nobody is looking at.
 - `omarchy-system-login-recover` after sleep: it restarts `display-manager.service` only when no seat session exists, so it should leave VTs 2 to 5 alone; confirm.
 - `omarchy-splash` beside `zfs`: what shows while the pool imports, the shutdown screens, and whether its 8-second wait for the GPU driver is enough after ZFSBootMenu's kexec, which leaves the GPU uninitialised.
 - Host image size with sway and Quickshell inside (60 to 65 MB today). `/boot` is on ZFS, so this costs load time, not ESP space.
