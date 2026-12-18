@@ -39,12 +39,15 @@ It is names, not judgement, so it runs on every update, and every hold says
 which path it matched. Migrations use the same function for the packages
 they install, so there is one set of names.
 
-Plymouth is not on the list: the splash unit owns it.
+Plymouth is not on the list. Omarchy replaced it with `omarchy-splash`, which
+arrives inside Omarchy's own packages; the initramfs check owns what reaches
+the boot image (`docs/plans/greetd.md`).
 
 ## Consequences
 
 - `packages.allow` holds rows that match a brick path and are wanted. Today
-  that is `sddm`, Monarchy's greeter.
+  that is `sddm` and `greetd`. Once Monarchy runs Omarchy's greetd
+  (`docs/plans/greetd.md`), `sddm` leaves the list and `greetd` stays.
 - A plain conflict between a new base row and a CachyOS package is not caught
   by name. It stops that apply in pacman instead, which is visible and fixed
   the same way: a `packages.deny` row.

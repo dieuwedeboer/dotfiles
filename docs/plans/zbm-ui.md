@@ -44,6 +44,21 @@ Plymouth cannot live in the ZBM image. A spinner there is text, same paint as th
 
 That does not survive kexec. Early host Plymouth is what covers pool import on the other side.
 
+## Notes from 18 December 2026
+
+Written while planning the move to Omarchy's greetd and boot splash (`docs/plans/greetd.md`). Read these before starting here.
+
+- **The host side is changing under this plan.** Plymouth gives way to `omarchy-splash`. Wherever this plan says "host Plymouth" (covering pool import, the frame after kexec), read the splash. Do this work after that move lands, or the frames get matched twice.
+- **The colours may stop being fixed.** `#1a1b26` / `#ffffff` were chosen to match Plymouth and the SDDM greeter. The splash and Omarchy's greeter take their colours from the theme, through `/var/lib/omarchy/login/colors` (written by `omarchy-theme-set-splash-colors`). The ZBM image is built only when `generate-zbm` runs, so it can't follow a theme change live. Decide between fixed tokens and a `generate-zbm` pre-hook that reads that file at build time.
+- **Copy the splash's password field.** Omarchy's prompt (`default/splash/ui/Password.qml`, the logo in `Logo.qml`) is the look the themed passphrase should echo. Then ZBM, the splash and the greeter read as one screen. Within ZBM's limits that means character cells, not QML.
+- **Boot time lives here, not in Omarchy.** One boot on this desktop: firmware 10.8 s, loader 4.2 s, kernel and initramfs 5.6 s, userspace 6.0 s. Two countdowns to check:
+  - `refind.conf` has `timeout 10`. The file looks stock: it's dated 1 January 2026, and `lib/refind.sh` doesn't set a timeout.
+  - `org.zfsbootmenu:timeout` is unset on the pool, so ZBM uses its default countdown.
+
+  The 4.2 s loader figure doesn't fit a full rEFInd countdown, so first check whether these run on every boot or get cut short by a keypress. rEFInd doesn't report its own timing to systemd, so that number may not be reliable either. Whatever changes, there must still be a way to reach ZBM's menu and its snapshots, because rollback is why ZBM is here.
+- **Host image size.** Host images are 60 to 65 MB today, and the splash adds sway and Quickshell to them. Measure the kernel and initramfs phase before and after the splash lands. If it grows noticeably, look at what `autodetect` leaves in.
+- **No splash in the ZBM image either,** for the same reason there's no Plymouth there: no GPU drivers in the ZBM image.
+
 ## What will not be done
 
 - `plymouth-zfs`

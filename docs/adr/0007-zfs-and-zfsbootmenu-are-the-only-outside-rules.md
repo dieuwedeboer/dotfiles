@@ -20,6 +20,12 @@ a ZFS install, not because it is wanted for itself.
   taking it would put the ZFS root or ZFSBootMenu at risk.
 - A guard that refuses an Omarchy choice says which of the two rules it
   protects. One that protects neither is a candidate for removal.
+- Where Omarchy's own tools already stand aside on a boot loader they do not
+  manage (`omarchy-boot-backend` prints `none`), Monarchy does not deny them
+  as well. In practice the two rules need guards on three things only: the
+  ZFS initramfs, anything that writes the ESP or the firmware boot order, and
+  kernels. `docs/plans/greetd.md` applies this to the login screen, the boot
+  splash and the boot commands.
 - Moving off a non-Omarchy dependency is done one at a time, each with its own
   decision. This ADR does not schedule any of them.
 

@@ -34,7 +34,7 @@ A migration is held back when it matches a brick path in
 - Omarchy's kernel packages
 - ZFS
 - package sources
-- PAM, sudoers and SDDM
+- PAM, sudoers and the display manager
 - USB authorisation
 - a call to a name monarchy denies or wraps
 - installing a `packages.deny` package
@@ -65,10 +65,19 @@ ZFS through the `omarchy-snapshot` wrap.
 
 ## Kernel command line
 
-Omarchy's two Plymouth fixes, `initramfs_async=0` and
-`systemd.tty.term.console=dumb`, arrive as Limine drop-ins that `settings.skip`
-removes. They are wanted here too, so `lib/zbm/boot.sh` merges them into
-`org.zfsbootmenu:commandline`.
+The kernel command line here is the pool's `org.zfsbootmenu:commandline`, not
+a Limine drop-in or `/etc/cmdline.d`. Omarchy's two Plymouth fixes,
+`initramfs_async=0` and `systemd.tty.term.console=dumb`, arrive as Limine
+drop-ins that `settings.skip` removes, so `lib/zbm/boot.sh` merges them into
+that property.
+
+`omarchy-boot-cmdline`, the one way Omarchy sets a named group of parameters,
+is mapped onto the same property through `bin.alias`, decided 18 December 2026
+(`docs/plans/greetd.md`). Until then it is denied. On a box whose boot loader
+Omarchy does not manage it falls back to writing a Limine drop-in nothing
+reads, so the parameters would silently never apply. With the alias, the
+migrations that change parameters run here; the ones denied for calling it are
+read again when it lands.
 
 ## Considered
 
