@@ -95,7 +95,7 @@ bash -n "$MONARCHY_GREETER_DIR/greeter" || fail "the greeter script does not par
 lua=$(sed -n '/^exec /s/.*--config \([^ ]*\).*/\1/p' "$MONARCHY_GREETER_DIR/greeter")
 [ "$lua" = "$MONARCHY_GREETER_DIR/greeter.lua" ] || fail "the greeter runs '$lua', not its own greeter.lua"
 [ -f "$lua" ] || fail "the greeter.lua the greeter runs does not exist: $lua"
-qml=$(grep -o 'quickshell --path [^ "\x27;]*' "$lua" | awk '{print $3}')
+qml=$(sed -n 's/.*quickshell --path \([^ ";]*\).*/\1/p' "$lua")
 [ "$qml" = "$MONARCHY_GREETER_DIR/ui/greeter.qml" ] || fail "greeter.lua runs '$qml', not its own greeter.qml"
 [ -f "$qml" ] || fail "the greeter.qml greeter.lua runs does not exist: $qml"
 grep -qF 'Quickshell.env("MONARCHY_GREETER_MESSAGE")' "$qml" || fail "greeter.qml has no message"
