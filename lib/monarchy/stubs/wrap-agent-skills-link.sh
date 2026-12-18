@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The packaged omarchy-agent-skills-link with one line added: a skills dir
 # that is itself a symlink is skipped. Its last step per dir is
-# `ln -sfn -t "$dir"`, and -n refuses a dir that is a symlink: the dotfiles
-# point ~/.claude/skills at ~/.agents/skills. Under set -e it stopped there,
+# `ln -sfn -t "$dir"`, and -n refuses a dir that is a symlink: until
+# 19 December 2026 the dotfiles pointed ~/.claude/skills at ~/.agents/skills,
+# and any account may still. Under set -e it stopped there,
 # leaving every dir after it unlinked, and omarchy-migrate stopped at
 # migration 1794988405 for good. What the symlink points at gets its links on
 # its own pass. If the loop this anchors on changes, it runs unchanged.

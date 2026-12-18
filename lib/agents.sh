@@ -22,6 +22,44 @@ agents_materialize_home() {
     mkdir -p "$HOME/.agents/skills"
 }
 
+# ~/.claude/skills is a real directory holding one link per skill in
+# ~/.agents/skills, not one link to that directory. Omarchy's
+# omarchy-agent-skills-link ends each skills dir with `ln -sfn -t "$dir"`, and
+# -n refuses a dir that is a symlink: migration 1794988405 then stops every
+# omarchy-update for good. The Monarchy overlay wraps the script around that;
+# an omarchy-zfs box has no overlay (ADR 0018), so the layout has to suit the
+# packaged script instead.
+#
+# Omarchy's own skills (links into */default/agents/skills/*) are left for
+# its script to link into each harness itself. A real folder of the same name
+# already in ~/.claude/skills is the account's own and wins.
+agents_link_claude_skills() {
+    local dir=$HOME/.claude/skills src=$HOME/.agents/skills entry name link n=0
+    if [ -L "$dir" ]; then
+        rm "$dir"
+        monarchy_changed "replaced the ~/.claude/skills link with a directory of links"
+    fi
+    mkdir -p "$dir"
+    for link in "$dir"/*; do
+        [ -L "$link" ] || continue
+        case "$(readlink "$link")" in
+            "$src"/*) [ -e "$link" ] || rm "$link" ;;
+        esac
+    done
+    for entry in "$src"/*; do
+        [ -e "$entry" ] || continue
+        name=${entry##*/}
+        case "$(readlink "$entry" 2>/dev/null)" in
+            */default/agents/skills/*) continue ;;
+        esac
+        link="$dir/$name"
+        [ -e "$link" ] || [ -L "$link" ] && continue
+        ln -s "$entry" "$link"
+        n=$((n + 1))
+    done
+    [ "$n" -eq 0 ] || monarchy_changed "linked $n skills from ~/.agents/skills into ~/.claude/skills"
+}
+
 # Restore missing lock entries. skills experimental_install reads a project
 # skills-lock.json, not ~/.agents/.skill-lock.json, so replay `skills add -g`.
 agents_restore_skills() {

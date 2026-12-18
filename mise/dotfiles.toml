@@ -15,10 +15,9 @@ root = "."
 exclude = [".claude/settings.json"]
 
 [dotfiles]
-# ~/.agents/skills is the skills CLI's, not the repo's, so a link committed
-# in home/ would have nothing to resolve to. A `~` source is the one way to
-# spell it.
-"~/.claude/skills" = { source = "~/.agents/skills" }
+# ~/.claude/skills is not linked here. It is a directory of per-skill links,
+# kept by agents_link_claude_skills in lib/agents.sh: one link to the whole
+# of ~/.agents/skills stops Omarchy's skills migration on every update.
 "~/.claude/settings.json/monarchy" = { merge = true }
 
 [settings]

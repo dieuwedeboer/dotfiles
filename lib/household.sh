@@ -271,6 +271,7 @@ household_refresh() {
     household_dotfiles
 
     agents_restore_skills
+    agents_link_claude_skills
 
     monarchy_step "Installing agent tools"
     agents_install_tools
