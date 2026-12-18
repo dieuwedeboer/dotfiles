@@ -386,21 +386,38 @@ monarchy_overlay_replace_file() {
     return 0
 }
 
+# On greetd, "<vt>\t<user>\t<name>" for each person with a login screen, in a
+# temp file for overlay-lock.py --vts; on SDDM, nothing. Echoes the arguments
+# to pass.
+monarchy_lock_vts_args() {
+    local f vt user
+    [ "$(monarchy_display_manager)" = greetd ] || return 0
+    f=$(mktemp)
+    while read -r vt user; do
+        printf '%s\t%s\t%s\n' "$vt" "$user" "$(monarchy_display_name "$user")"
+    done < <(monarchy_user_vts) >"$f"
+    printf -- '--vts\n%s\n' "$f"
+}
+
 monarchy_check_session_lock_overlay() {
     local py lock_dir menu
+    local -a vts
     py=$(monarchy_overlay_lock_py)
     [ -f "$py" ] || monarchy_die "missing $py"
     lock_dir="$MONARCHY_SRC/shell/plugins/lock"
     menu="$MONARCHY_SRC/default/omarchy/omarchy-menu.jsonc"
     [ -f "$lock_dir/LockView.qml" ] || monarchy_die "omarchy package lock plugin missing"
     [ -f "$menu" ] || monarchy_die "omarchy package omarchy-menu.jsonc missing"
-    python3 "$py" check lock "$lock_dir" || monarchy_die "lock QML overlay no longer applies"
-    python3 "$py" check menu "$menu" || monarchy_die "menu overlay no longer applies"
+    mapfile -t vts < <(monarchy_lock_vts_args)
+    python3 "$py" check lock "$lock_dir" "${vts[@]}" || monarchy_die "lock QML overlay no longer applies"
+    python3 "$py" check menu "$menu" "${vts[@]}" || monarchy_die "menu overlay no longer applies"
+    [ "${#vts[@]}" = 0 ] || rm -f "${vts[1]}"
 }
 
 # Copy-and-patch lock plugin + system menu. Prefix must already be linked.
 monarchy_overlay_session_lock() {
     local py lock_src plugins_tmp menu_src menu_dest menu_tmp
+    local -a vts
     py=$(monarchy_overlay_lock_py)
     lock_src="$MONARCHY_SRC/shell/plugins/lock"
     menu_src="$MONARCHY_SRC/default/omarchy/omarchy-menu.jsonc"
@@ -414,7 +431,8 @@ monarchy_overlay_session_lock() {
     # Only lock/ is patched; the copy keeps the package tree untouched.
     plugins_tmp=$(mktemp -d)
     cp -a "$MONARCHY_SRC/shell/plugins"/. "$plugins_tmp"/
-    python3 "$py" apply lock "$plugins_tmp/lock" || {
+    mapfile -t vts < <(monarchy_lock_vts_args)
+    python3 "$py" apply lock "$plugins_tmp/lock" "${vts[@]}" || {
         rm -rf "$plugins_tmp"
         monarchy_die "lock QML overlay failed"
     }
@@ -426,10 +444,11 @@ monarchy_overlay_session_lock() {
     menu_dest="$MONARCHY_PATH/default/omarchy/omarchy-menu.jsonc"
     menu_tmp=$(mktemp)
     cp -a "$menu_src" "$menu_tmp"
-    python3 "$py" apply menu "$menu_tmp" || {
+    python3 "$py" apply menu "$menu_tmp" "${vts[@]}" || {
         rm -f "$menu_tmp"
         monarchy_die "menu overlay failed"
     }
+    [ "${#vts[@]}" = 0 ] || rm -f "${vts[1]}"
     if monarchy_overlay_replace_file "$menu_dest" "$menu_tmp"; then
         monarchy_changed "overlaid $menu_dest"
     else
@@ -668,6 +687,14 @@ monarchy_install_user_setup() {
 monarchy_install_switch_user() {
     local src="$monarchy_lib_dir/switch-user.sh"
     [ -f "$src" ] || monarchy_die "missing $src"
+    # greetd has no switch-to-greeter: Ctrl+Alt+F<vt> is the switch there.
+    if [ "$(monarchy_display_manager)" = greetd ]; then
+        if [ -e /usr/local/bin/monarchy-switch-user ]; then
+            monarchy_sudo rm -f /usr/local/bin/monarchy-switch-user
+            monarchy_changed "removed /usr/local/bin/monarchy-switch-user (greetd)"
+        fi
+        return 0
+    fi
     if monarchy_install_if_changed 755 "$src" /usr/local/bin/monarchy-switch-user; then
         monarchy_changed "installed /usr/local/bin/monarchy-switch-user"
     else

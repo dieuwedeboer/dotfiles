@@ -38,6 +38,8 @@ source "$_monarchy_dir/plugins.sh"
 source "$_monarchy_dir/user.sh"
 # shellcheck source=monarchy/sddm.sh
 source "$_monarchy_dir/sddm.sh"
+# shellcheck source=monarchy/greetd.sh
+source "$_monarchy_dir/greetd.sh"
 # shellcheck source=monarchy/splash.sh
 source "$_monarchy_dir/splash.sh"
 unset _monarchy_dir

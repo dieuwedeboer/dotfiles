@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-"""Patch Omarchy lock QML and the system menu so Super+Ctrl+U switches user.
+"""Patch Omarchy lock QML and the system menu.
+
+On SDDM, Super+Ctrl+U switches user. With --vts (greetd, one VT per person),
+the lock instead says whose session it is and which Ctrl+Alt+F key reaches
+everyone else's; nothing is switched for them.
 
 Fails if the clone files no longer contain the expected anchors.
 """
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -55,6 +60,44 @@ HINT_NEW = """
       font.pixelSize: Math.round(root.fieldFontSize * 0.55)
       horizontalAlignment: Text.AlignHCenter
     }"""
+
+# greetd: whose session this is, and the keys to everyone else's. The entries
+# are baked in at apply time, as JSON, so the lock reads no file to show them.
+LEGEND_TEMPLATE = """
+
+    Text {
+      id: vtLegend
+      objectName: "vtLegend"
+      readonly property var entries: %s
+      readonly property string who: Quickshell.env("USER") ?? ""
+      anchors.horizontalCenter: inputField.horizontalCenter
+      anchors.top: inputField.bottom
+      anchors.topMargin: Math.round(root.fieldHeight * 0.35)
+      visible: root.inputEnabled
+      text: {
+        var self = who
+        var others = []
+        for (var i = 0; i < entries.length; i++) {
+          if (entries[i].user === who) self = entries[i].name
+          else others.push((others.length ? "F" : "Ctrl+Alt+F") + entries[i].vt + " " + entries[i].name)
+        }
+        return others.length ? self + " \u00b7 Not you? " + others.join(" \u00b7 ") : self
+      }
+      color: Commons.Color.lock.placeholder
+      font.family: Style.font.family
+      font.pixelSize: Math.round(root.fieldFontSize * 0.55)
+      horizontalAlignment: Text.AlignHCenter
+    }"""
+
+QUICKSHELL_IMPORT = "import Quickshell\n"
+QTQUICK_ANCHOR = "import QtQuick\n"
+
+FINISH_LEGEND = """    Qt.callLater(function() { root.unlockSettled++ })
+    logEvent("unlocked")
+    runWake()
+  }
+
+  function armBlankTimer("""
 
 WAKE_OLD = "        onWakeRequested: root.runWake()\n"
 WAKE_NEW = (
@@ -145,27 +188,34 @@ def must_replace(content: str, old: str, new: str, label: str) -> str:
 
 # The fingerprint Text's body changes between releases; only its objectName
 # and the close of it and the field around it are stable enough to anchor on.
-def insert_hint(content: str) -> str:
+def insert_hint(content: str, hint: str = HINT_NEW) -> str:
     if content.count(HINT_MARK) != 1:
         raise SystemExit(f"overlay-lock: fingerprintIndicator matched {content.count(HINT_MARK)} times")
     end = content.find(HINT_END, content.index(HINT_MARK))
     if end < 0:
         raise SystemExit("overlay-lock: end of the fingerprintIndicator block missing from clone file")
     end += len(HINT_END)
-    return content[:end] + HINT_NEW + content[end:]
+    return content[:end] + hint + content[end:]
 
 
-def patch_lock_view(content: str) -> str:
-    content = must_replace(content, SIGNAL_OLD, SIGNAL_NEW, "signal wakeRequested")
-    content = must_replace(content, KEYS_OLD, KEYS_NEW, "Keys.onPressed Ctrl+U")
-    content = insert_hint(content)
+def patch_lock_view(content: str, vts: list | None) -> str:
+    if vts is None:
+        content = must_replace(content, SIGNAL_OLD, SIGNAL_NEW, "signal wakeRequested")
+        content = must_replace(content, KEYS_OLD, KEYS_NEW, "Keys.onPressed Ctrl+U")
+        content = insert_hint(content)
+    else:
+        content = insert_hint(content, LEGEND_TEMPLATE % json.dumps(vts, ensure_ascii=False))
+        if QUICKSHELL_IMPORT not in content:
+            content = must_replace(content, QTQUICK_ANCHOR, QTQUICK_ANCHOR + QUICKSHELL_IMPORT, "import QtQuick")
     if COMMONS_IMPORT not in content:
         content = must_replace(content, COMMONS_ANCHOR, COMMONS_ANCHOR + COMMONS_IMPORT, "import qs.Commons")
     return content
 
 
-def patch_service(content: str) -> str:
+def patch_service(content: str, vts: list | None) -> str:
     content = must_replace(content, LOCKED_OLD, LOCKED_NEW, "locked binding")
+    if vts is not None:
+        return must_replace(content, FINISH_OLD, FINISH_LEGEND, "finishUnlock")
     content = must_replace(content, FINISH_OLD, FINISH_NEW, "finishUnlock")
     content = must_replace(content, WAKE_OLD, WAKE_NEW, "onWakeRequested")
     content = must_replace(content, BLANK_PROC, SWITCH_PROC, "blankProcess")
@@ -173,8 +223,8 @@ def patch_service(content: str) -> str:
     return content
 
 
-def patch_menu(content: str) -> str:
-    if '"system.switch-user"' in content:
+def patch_menu(content: str, vts: list | None) -> str:
+    if vts is not None or '"system.switch-user"' in content:
         return content
     return must_replace(content, MENU_LOCK, MENU_SWITCH, "system.lock menu row")
 
@@ -184,22 +234,35 @@ def write_if_apply(path: Path, content: str, apply: bool) -> None:
         path.write_text(content)
 
 
-def cmd_lock(lock_dir: Path, apply: bool) -> None:
+def cmd_lock(lock_dir: Path, apply: bool, vts: list | None) -> None:
     view = lock_dir / "LockView.qml"
     service = lock_dir / "Service.qml"
     if not view.is_file() or not service.is_file():
         raise SystemExit(f"overlay-lock: missing LockView.qml or Service.qml in {lock_dir}")
-    view_out = patch_lock_view(view.read_text())
-    service_out = patch_service(service.read_text())
+    view_out = patch_lock_view(view.read_text(), vts)
+    service_out = patch_service(service.read_text(), vts)
     write_if_apply(view, view_out, apply)
     write_if_apply(service, service_out, apply)
 
 
-def cmd_menu(menu: Path, apply: bool) -> None:
+def cmd_menu(menu: Path, apply: bool, vts: list | None) -> None:
     if not menu.is_file():
         raise SystemExit(f"overlay-lock: missing {menu}")
-    out = patch_menu(menu.read_text())
+    out = patch_menu(menu.read_text(), vts)
     write_if_apply(menu, out, apply)
+
+
+# --vts FILE: "<vt>\t<user>\t<name>" lines, one per person with a login screen.
+def read_vts(path: str | None) -> list | None:
+    if path is None:
+        return None
+    vts = []
+    for line in Path(path).read_text().splitlines():
+        if not line.strip():
+            continue
+        vt, user, name = line.split("\t", 2)
+        vts.append({"vt": int(vt), "user": user, "name": name})
+    return vts
 
 
 def main() -> int:
@@ -207,13 +270,15 @@ def main() -> int:
     p.add_argument("mode", choices=("check", "apply"))
     p.add_argument("kind", choices=("lock", "menu"))
     p.add_argument("path")
+    p.add_argument("--vts")
     args = p.parse_args()
     apply = args.mode == "apply"
     path = Path(args.path)
+    vts = read_vts(args.vts)
     if args.kind == "lock":
-        cmd_lock(path, apply)
+        cmd_lock(path, apply, vts)
     else:
-        cmd_menu(path, apply)
+        cmd_menu(path, apply, vts)
     return 0
 
 

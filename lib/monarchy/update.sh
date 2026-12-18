@@ -243,7 +243,13 @@ monarchy_settings_apply() {
 
 # ---- sddm: the greeter and the lock PAM ---------------------------------
 
+# A box on greetd (lib/monarchy/greetd.sh) runs the greetd half instead. SDDM
+# stays installed there until every box has moved.
 monarchy_sddm_check() {
+    if [ "$(monarchy_display_manager)" = greetd ]; then
+        monarchy_assert_greetd_runtime
+        return 0
+    fi
     monarchy_assert_sddm_assets
     monarchy_assert_sddm_runtime
     [ -f "$MONARCHY_MISC/sddm/Main.qml" ] || monarchy_die "missing sddm/Main.qml"
@@ -252,7 +258,11 @@ monarchy_sddm_check() {
 }
 
 monarchy_sddm_apply() {
-    monarchy_keep_sddm
+    if [ "$(monarchy_display_manager)" = greetd ]; then
+        monarchy_greetd_apply
+    else
+        monarchy_keep_sddm
+    fi
     monarchy_apply_lock
 }
 

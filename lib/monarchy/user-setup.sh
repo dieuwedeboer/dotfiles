@@ -17,11 +17,17 @@ current_role() {
     awk -v u="$1" '$1==u && $0 !~ /^[[:space:]]*#/ {print $2; exit}' "$CONF"
 }
 
+current_vt() {
+    [ -f "$CONF" ] || return 0
+    awk -v u="$1" '$1==u && $0 !~ /^[[:space:]]*#/ {print $3; exit}' "$CONF"
+}
+
 usage() {
     cat <<EOF
 usage: monarchy-user-setup [--list]
 
-  Walks every human account on this box and asks for its role.
+  Walks every human account on this box and asks for its role, and for the
+  screen (Ctrl+Alt+F1 to F5) its login lives on. tty6 stays a text login.
 
     king   administers the box. One per machine.
     queen  co-adult, unrestricted, does not administer. One per machine.
@@ -40,9 +46,9 @@ case "${1:-}" in
             echo "no $CONF; every account is a serf"
             exit 0
         fi
-        printf '%-16s %s\n' USER ROLE
-        grep -vE '^[[:space:]]*(#|$)' "$CONF" | while read -r u r _; do
-            printf '%-16s %s\n' "$u" "$r"
+        printf '%-16s %-6s %s\n' USER ROLE SCREEN
+        grep -vE '^[[:space:]]*(#|$)' "$CONF" | while read -r u r v _; do
+            printf '%-16s %-6s %s\n' "$u" "$r" "${v:+F$v}"
         done
         exit 0
         ;;
@@ -61,9 +67,10 @@ tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
 {
     echo "# Written by monarchy-user-setup on $(date -I). Never commit this file."
-    echo "# <username> <role>   roles: $ROLES"
+    echo "# <username> <role> [<vt>]   roles: $ROLES   vt: 1-5, the Ctrl+Alt+F key"
 } >"$tmp"
 
+declare -A vts_taken=()
 for u in "${users[@]}"; do
     cur=$(current_role "$u")
     while :; do
@@ -75,8 +82,25 @@ for u in "${users[@]}"; do
             *) echo "    not a role. Pick one of: $ROLES" ;;
         esac
     done
-    [ "$role" = serf ] && continue
-    printf '%s %s\n' "$u" "$role" >>"$tmp"
+    cur=$(current_vt "$u")
+    while :; do
+        printf '  %-16s screen, Ctrl+Alt+F1 to F5 [%s]: ' "$u" "${cur:-none}"
+        read -r vt </dev/tty || vt=""
+        vt=${vt:-$cur}
+        [ "$vt" = none ] && vt=""
+        if [ -z "$vt" ]; then
+            break
+        elif ! [[ $vt =~ ^[1-5]$ ]]; then
+            echo "    pick 1 to 5, or none"
+        elif [ -n "${vts_taken[$vt]:-}" ]; then
+            echo "    F$vt is already ${vts_taken[$vt]}'s"
+        else
+            vts_taken[$vt]=$u
+            break
+        fi
+    done
+    [ "$role" = serf ] && [ -z "$vt" ] && continue
+    printf '%s %s%s\n' "$u" "$role" "${vt:+ $vt}" >>"$tmp"
 done
 
 as_root mkdir -p "$(dirname "$CONF")"

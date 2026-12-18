@@ -1,0 +1,254 @@
+# shellcheck shell=bash
+# Sourced into one shell by lib/monarchy.sh; common.sh state is in scope.
+# shellcheck disable=SC2154
+#
+# Omarchy's greetd, one login screen per person (docs/plans/greetd.md). Each
+# person in users.conf with a VT gets a greetd on it running Omarchy's greeter
+# for them: greetd.service on VT 1, which is display-manager.service, and
+# greetd@<vt>.service for the rest. Ctrl+Alt+F<vt> is the way between them.
+#
+# Which display manager a box runs is a fact about the box, in
+# /etc/monarchy/display-manager. Until it says greetd, the box stays on SDDM.
+
+MONARCHY_DM_FILE="${MONARCHY_DM_FILE:-/etc/monarchy/display-manager}"
+MONARCHY_GREETER_DIR="${MONARCHY_GREETER_DIR:-/usr/local/share/monarchy/greeter}"
+MONARCHY_GREETD_DIR="${MONARCHY_GREETD_DIR:-/etc/greetd}"
+MONARCHY_SPLASH="${MONARCHY_SPLASH:-/usr/share/omarchy/default/splash}"
+
+monarchy_display_manager() {
+    local v=""
+    [ -f "$MONARCHY_DM_FILE" ] && read -r v <"$MONARCHY_DM_FILE"
+    case "$v" in
+        greetd) echo greetd ;;
+        *) echo sddm ;;
+    esac
+}
+
+# The name a person goes by: the first GECOS field, or the username.
+monarchy_display_name() {
+    local gecos
+    gecos=$(getent passwd "$1" | cut -d: -f5 | cut -d, -f1)
+    printf '%s\n' "${gecos:-$1}"
+}
+
+# "Ctrl+Alt+F1 <name> · F2 <name> · …" for every person with a VT, leaving out
+# $1 when given.
+monarchy_vt_legend() {
+    local skip=${1:-} vt user out=""
+    while read -r vt user; do
+        [ "$user" = "$skip" ] && continue
+        if [ -z "$out" ]; then
+            out="Ctrl+Alt+F$vt $(monarchy_display_name "$user")"
+        else
+            out="$out · F$vt $(monarchy_display_name "$user")"
+        fi
+    done < <(monarchy_user_vts 2>/dev/null)
+    printf '%s\n' "$out"
+}
+
+# What the greeter shows under the password field for $1.
+monarchy_greeter_message() {
+    local legend
+    legend=$(monarchy_vt_legend "$1")
+    if [ -n "$legend" ]; then
+        printf '%s\nNot you? %s\n' "$(monarchy_display_name "$1")" "$legend"
+    else
+        monarchy_display_name "$1"
+    fi
+}
+
+# greetd's configuration for <vt> <user>. Never an initial_session: nobody is
+# signed in without their password.
+monarchy_greetd_toml() {
+    local vt=$1 user=$2
+    echo "# The login screen for one person on VT $vt, written by monarchy-update"
+    echo "# from /etc/monarchy/users.conf: change that and run it again rather than"
+    echo "# editing this file."
+    echo
+    echo "[terminal]"
+    echo "vt = $vt"
+    # Only VT 1 shows at boot. The others start their greeter once someone
+    # switches to them.
+    [ "$vt" = 1 ] || echo "switch = false"
+    echo "text_mode = false"
+    if [ -f /etc/pam.d/omarchy-login ]; then
+        echo
+        echo "[general]"
+        echo "service = \"omarchy-login\""
+    fi
+    echo
+    echo "[default_session]"
+    echo "command = \"$MONARCHY_GREETER_DIR/greeter $user\""
+    echo "user = \"greeter\""
+}
+
+monarchy_greetd_config_path() {
+    if [ "$1" = 1 ]; then
+        printf '%s\n' "$MONARCHY_GREETD_DIR/config.toml"
+    else
+        printf '%s\n' "$MONARCHY_GREETD_DIR/monarchy-vt$1.toml"
+    fi
+}
+
+# Omarchy's greeter, with the message line set. Omarchy's greeter script,
+# its Hyprland config and its QML name each other by absolute path, so the
+# three are copied with those paths pointing here. The rest of ui/ is linked.
+# Fails, writing nothing, if any path or anchor is no longer where it was.
+monarchy_build_greeter() {
+    local out=$1 src=$MONARCHY_SPLASH f n vt user msg
+    for f in greeter greeter.lua ui/greeter.qml; do
+        [ -f "$src/$f" ] || monarchy_die "missing $src/$f"
+    done
+    mkdir -p "$out/ui"
+
+    n=$(grep -c "$src/greeter.lua" "$src/greeter")
+    [ "$n" = 1 ] || monarchy_die "Omarchy's greeter names greeter.lua $n times, expected 1"
+    # shellcheck disable=SC2016 # a literal $user
+    n=$(grep -c '^export OMARCHY_GREETER_USER=\$user$' "$src/greeter")
+    [ "$n" = 1 ] || monarchy_die "Omarchy's greeter no longer exports OMARCHY_GREETER_USER"
+    local script
+    script=$(sed "s#$src/greeter.lua#$out/greeter.lua#" "$src/greeter")
+    # shellcheck disable=SC2016 # $user is the greeter script's, not ours
+    {
+        sed '/^export OMARCHY_GREETER_USER=\$user$/q' <<<"$script"
+        echo
+        echo "# Monarchy: who this screen is for, and the keys to everyone else's."
+        echo 'case $user in'
+        while read -r vt user; do
+            msg=$(monarchy_greeter_message "$user")
+            printf '  %q) export MONARCHY_GREETER_MESSAGE=%q ;;\n' "$user" "$msg"
+        done < <(monarchy_user_vts 2>/dev/null)
+        echo 'esac'
+        sed '1,/^export OMARCHY_GREETER_USER=\$user$/d' <<<"$script"
+    } >"$out/greeter"
+    chmod 755 "$out/greeter"
+
+    n=$(grep -c "$src/ui/greeter.qml" "$src/greeter.lua")
+    [ "$n" = 1 ] || monarchy_die "Omarchy's greeter.lua names greeter.qml $n times, expected 1"
+    sed "s#$src/ui/greeter.qml#$out/ui/greeter.qml#" "$src/greeter.lua" >"$out/greeter.lua"
+
+    # Splash.qml draws shell.message under the field; Omarchy's greeter has
+    # none to give it.
+    n=$(grep -c '^  readonly property string user: Quickshell.env("OMARCHY_GREETER_USER") ?? ""$' "$src/ui/greeter.qml")
+    [ "$n" = 1 ] || monarchy_die "Omarchy's greeter.qml no longer reads OMARCHY_GREETER_USER where expected"
+    grep -q 'window.shell.message' "$src/ui/Splash.qml" \
+        || monarchy_die "Omarchy's Splash.qml no longer draws shell.message"
+    sed '/^  readonly property string user: Quickshell.env("OMARCHY_GREETER_USER") ?? ""$/a\
+  readonly property string message: Quickshell.env("MONARCHY_GREETER_MESSAGE") ?? ""' \
+        "$src/ui/greeter.qml" >"$out/ui/greeter.qml"
+    for f in "$src"/ui/*; do
+        [ "$(basename "$f")" = greeter.qml ] && continue
+        ln -sfn "$f" "$out/ui/$(basename "$f")"
+    done
+}
+
+monarchy_install_greeter() {
+    local tmp
+    tmp=$(mktemp -d)
+    ( monarchy_build_greeter "$tmp/greeter" ) || {
+        rm -rf "$tmp"
+        monarchy_die "Monarchy's copy of Omarchy's greeter could not be built"
+    }
+    if [ -d "$MONARCHY_GREETER_DIR" ] && diff -r --no-dereference "$tmp/greeter" "$MONARCHY_GREETER_DIR" >/dev/null 2>&1; then
+        rm -rf "$tmp"
+        monarchy_trace "$MONARCHY_GREETER_DIR already current"
+        return 0
+    fi
+    monarchy_sudo mkdir -p "$(dirname "$MONARCHY_GREETER_DIR")"
+    monarchy_sudo rm -rf "$MONARCHY_GREETER_DIR.new"
+    monarchy_sudo cp -a "$tmp/greeter" "$MONARCHY_GREETER_DIR.new"
+    monarchy_sudo chown -R root:root "$MONARCHY_GREETER_DIR.new"
+    monarchy_sudo chmod 755 "$MONARCHY_GREETER_DIR.new" "$MONARCHY_GREETER_DIR.new/ui"
+    monarchy_sudo rm -rf "$MONARCHY_GREETER_DIR"
+    monarchy_sudo mv "$MONARCHY_GREETER_DIR.new" "$MONARCHY_GREETER_DIR"
+    rm -rf "$tmp"
+    monarchy_changed "installed $MONARCHY_GREETER_DIR"
+}
+
+monarchy_install_greetd_configs() {
+    local vt user path tmp vts
+    vts=$(monarchy_user_vts)
+    tmp=$(mktemp)
+    while read -r vt user; do
+        [ -n "$vt" ] || continue
+        path=$(monarchy_greetd_config_path "$vt")
+        monarchy_greetd_toml "$vt" "$user" >"$tmp"
+        if monarchy_install_if_changed 644 "$tmp" "$path"; then
+            monarchy_changed "wrote $path"
+        fi
+    done <<<"$vts"
+    rm -f "$tmp"
+    for vt in $(seq 2 "$MONARCHY_MAX_VT"); do
+        grep -q "^$vt " <<<"$vts" && continue
+        path=$(monarchy_greetd_config_path "$vt")
+        [ -e "$path" ] || continue
+        monarchy_write_to "$MONARCHY_GREETD_DIR" rm -f "$path"
+        monarchy_changed "removed $path"
+    done
+    return 0
+}
+
+# Units take effect at the next boot. Nothing running is stopped, as
+# Omarchy's own switch does it: this session keeps working until then.
+monarchy_enable_greetd_units() {
+    local vt vts unit="$MONARCHY_MISC/greetd/greetd@.service"
+    [ -f "$unit" ] || monarchy_die "missing $unit"
+    if monarchy_install_if_changed 644 "$unit" /etc/systemd/system/greetd@.service; then
+        monarchy_changed "installed greetd@.service"
+    fi
+    command -v systemctl >/dev/null 2>&1 || return 0
+    monarchy_sudo systemctl daemon-reload
+    monarchy_sudo systemctl enable --force greetd.service
+    vts=$(monarchy_user_vts 2>/dev/null)
+    for vt in $(seq 2 "$MONARCHY_MAX_VT"); do
+        if grep -q "^$vt " <<<"$vts"; then
+            monarchy_sudo systemctl enable "greetd@$vt.service"
+            # logind starts a text login on a VT it finds free when someone
+            # switches to it, and that getty would stop this greetd.
+            monarchy_sudo systemctl mask "autovt@tty$vt.service"
+        else
+            monarchy_sudo systemctl disable "greetd@$vt.service" >/dev/null 2>&1 || true
+            monarchy_sudo systemctl unmask "autovt@tty$vt.service" >/dev/null 2>&1 || true
+        fi
+    done
+    monarchy_sudo systemctl disable sddm.service monarchy-sddm-resume.service >/dev/null 2>&1 || true
+}
+
+monarchy_greetd_apply() {
+    grep -q '^1 ' <<<"$(monarchy_user_vts)" \
+        || monarchy_die "no account has VT 1 in $MONARCHY_USERS_CONF; the screen shown at boot would have nobody's login"
+    monarchy_pkg_installed greetd || monarchy_die "greetd is not installed"
+    monarchy_install_greeter
+    monarchy_install_greetd_configs
+    monarchy_enable_greetd_units
+    monarchy_assert_greetd_runtime
+    monarchy_log "greetd is the display manager from the next boot: $(monarchy_vt_legend)"
+}
+
+monarchy_assert_greetd_runtime() {
+    local vt user path vts
+    vts=$(monarchy_user_vts 2>/dev/null)
+    grep -q '^1 ' <<<"$vts" || monarchy_die "no account has VT 1"
+    for path in greeter greeter.lua ui/greeter.qml; do
+        [ -f "$MONARCHY_GREETER_DIR/$path" ] || monarchy_die "missing $MONARCHY_GREETER_DIR/$path"
+    done
+    while read -r vt user; do
+        path=$(monarchy_greetd_config_path "$vt")
+        [ -f "$path" ] || monarchy_die "missing $path"
+        grep -qxF "command = \"$MONARCHY_GREETER_DIR/greeter $user\"" "$path" \
+            || monarchy_die "$path does not start the greeter for VT $vt's account"
+    done <<<"$vts"
+    for path in "$MONARCHY_GREETD_DIR"/*.toml; do
+        [ -f "$path" ] || continue
+        grep -q '^\[initial_session\]' "$path" && monarchy_die "$path signs someone in without a password"
+    done
+    command -v systemctl >/dev/null 2>&1 || return 0
+    [ "$(readlink -f /etc/systemd/system/display-manager.service)" = /usr/lib/systemd/system/greetd.service ] \
+        || monarchy_die "display-manager.service is not greetd.service"
+    while read -r vt user; do
+        [ "$vt" = 1 ] && continue
+        systemctl is-enabled "greetd@$vt.service" >/dev/null 2>&1 \
+            || monarchy_die "greetd@$vt.service is not enabled"
+    done <<<"$vts"
+    return 0
+}

@@ -1,6 +1,6 @@
 # Plan: take Omarchy's login screen, boot splash and boot tools
 
-- **Status:** approved 18 December 2026. Not started. Steps land in order, each on one box first.
+- **Status:** approved 18 December 2026. Steps 1 and 4 done; step 2 written and tested without a reboot, waiting for its first box; step 3 not started.
 - **Audience:** whoever moves Monarchy off SDDM and Plymouth
 - **Source:** Omarchy 4.6.1 on stable (`omarchy`, `omarchy-settings` 4.6.1-1), read on 18 December 2026: `bin/omarchy-system-login`, `bin/omarchy-system-login-recover`, `bin/omarchy-boot-backend`, `bin/omarchy-boot-cmdline`, `bin/omarchy-boot-switch`, `bin/omarchy-hibernation-setup`, `default/splash/{greeter,greeter.lua,login-session,ui/greeter.qml}`, `etc/mkinitcpio.conf.d/*`, `etc/systemd/system/{greetd.service.d,omarchy-splash-hold.service,systemd-user-sessions.service}`, migration `1795834060.sh`, and greetd(1) and greetd(5) from greetd 0.10.3.
 
@@ -26,13 +26,25 @@ Everything else is Omarchy's. ADR 0007 is the rule; this plan is that rule appli
 greetd runs one session per instance and shows the greeter again only when that session ends; there is no switch-to-greeter as SDDM has. greetd(1) answers this with an instance per VT. So:
 
 - **Every person has a fixed VT, 1 to 5.** A third column in `/etc/monarchy/users.conf` names it (`king king 1`). Five at most: tty6 stays a plain text login for the king, always. An account without a VT gets no login screen of its own.
-- **VT 1 is stock Omarchy.** `greetd.service` stays `display-manager.service`, and Monarchy writes its config by calling `omarchy-system-login <user>` for the person on VT 1, never with `--autologin`. Omarchy's drop-ins (`10-omarchy-wait-drm`, `20-omarchy-shutdown-splash`) and `omarchy-splash-hold`, which binds to `display-manager.service`, apply unchanged.
-- **VTs 2 to 5 are `greetd@.service` instances**, one per assigned person, with their own config: `vt = N`, `switch = false`, the `omarchy-login` PAM service, and `command = "/usr/share/omarchy/default/splash/greeter <user>"`. `switch = false` means a greeter starts only once someone switches to its VT. The template carries the wait-drm drop-in and `Conflicts=getty@ttyN.service`.
+- **VT 1 is Omarchy's `greetd.service`**, still `display-manager.service`, so Omarchy's drop-ins (`10-omarchy-wait-drm`, `20-omarchy-shutdown-splash`) and `omarchy-splash-hold`, which binds to `display-manager.service`, apply unchanged. Monarchy writes its `/etc/greetd/config.toml` itself rather than through `omarchy-system-login`: only Omarchy's installer and the denied migration call that, and its config would point at Omarchy's greeter, not the copy below. Never an `initial_session`.
+- **VTs 2 to 5 are `greetd@<vt>.service` instances** (`monarchy/greetd/greetd@.service`), one per assigned person, each with `/etc/greetd/monarchy-vt<vt>.toml`: `vt = N`, `switch = false`, the `omarchy-login` PAM service. `switch = false` means a greeter starts only once someone switches to its VT. The template runs Omarchy's wait-drm helper and has `Conflicts=getty@tty<vt>.service`, and apply masks `autovt@tty<vt>` so logind does not start a text login over it.
+- **The greeter is a Monarchy copy of Omarchy's**, in `/usr/local/share/monarchy/greeter`: Omarchy's `greeter` script, `greeter.lua` and `ui/greeter.qml` with their paths pointing at the copy, the rest of `ui/` linked. The only change is a `message` property, which Omarchy's `Splash.qml` already draws under the password field: the person's name, then "Not you? Ctrl+Alt+F2 …". The messages are written into the copied script at apply time. The build fails, writing nothing, when an anchor it needs is gone from a new Omarchy release.
 - **Ctrl+Alt+F*n* is the whole interface.** Your key shows your own login screen or your own session, locked or not; nobody has to know which. Switching away does not lock: each person sets their own lock behaviour. Unlocked sessions are one key away, which was accepted on 18 December 2026.
-- **The legend.** The lock screen and the greeter show the same line, generated at apply time from `users.conf` (no file read at runtime): "Not you? Ctrl+Alt+F1 king · F2 queen · …". On the lock it replaces "Super+Ctrl+U to switch user" in `lib/monarchy/overlay-lock.py`. On the greeter it is a small overlay of `default/splash/ui/greeter.qml`, the only change to Omarchy's greeter. Nothing else changes on the lock.
+- **The legend.** The lock screen shows the same line as the greeter, generated at apply time from `users.conf`: "<name> · Not you? Ctrl+Alt+F1 king · F2 queen · …". It replaces "Super+Ctrl+U to switch user" in `lib/monarchy/overlay-lock.py`, whose `--vts` mode also leaves out the switch-user key, process, IPC call and menu row: they call SDDM's switch-to-greeter, which greetd does not have. The `locked` workaround stays. Nothing else changes on the lock.
 - **Unassigned accounts** log in on tty6 and start the desktop the way Omarchy's `login-session` does: `uwsm start -g -1 -e -D Hyprland hyprland.desktop`. Untested here; and while they do, tty6 is not free for the king.
 
 This removes `monarchy-switch-user`, the Super+Ctrl+U binding and menu entry, `monarchy-sddm-resume` and its HTTP helper, `lib/monarchy/sddm.sh`, `monarchy/sddm/`, `wrap-sddm.sh`, the AccountsService session code in `lib/monarchy/sessions.sh`, `monarchy/omarchy.desktop` and the session probe (greetd starts `login-session`, not a `.desktop` file), `sddm` in `packages.allow`, and the SDDM and `omarchy.desktop` rows in `settings.skip`.
+
+### Moving a box
+
+Which display manager a box runs is a fact about the box. Until `/etc/monarchy/display-manager` says `greetd`, apply keeps SDDM exactly as before, so the code can sit on master while one box tries it.
+
+1. `monarchy-user-setup`, giving each person a screen (VT 1 for whoever the box shows at boot).
+2. `echo greetd | sudo tee /etc/monarchy/display-manager`
+3. `monarchy-update`. It writes the greeter copy and the configs, enables `greetd.service` and the `greetd@` instances, disables SDDM and its resume helper, and stops nothing: the session keeps working until the next boot.
+4. Reboot. To go back: remove the file, `monarchy-update`, reboot.
+
+On a greetd box apply removes `monarchy-switch-user`. The Super+Ctrl+U binding in `home/.config/hypr/bindings.lua` then does nothing; it goes with SDDM once every box has moved.
 
 ## The boot splash and the initramfs
 
@@ -53,7 +65,7 @@ Plymouth gives way to `omarchy-splash`. The initramfs stops being Monarchy's own
 ## The work, in order
 
 1. **Dead rows.** Done.
-2. **greetd.** The VT column in `users.conf` and `monarchy-user-setup`, greetd on VT 1 through `omarchy-system-login`, the `greetd@` instances, SDDM disabled, the legend on the lock and the greeter, and the removals listed above. `monarchy_assert_sddm_runtime` becomes an assertion that `display-manager.service` is greetd and that every assigned person has a greeter on their VT. The theme step's root prompt (`omarchy-theme-set-splash-colors` goes through pkexec for accounts outside wheel) is settled before any kid logs in at greetd: either a polkit rule for that one helper, or skip it outside wheel.
+2. **greetd.** Written 18 December 2026 (`lib/monarchy/greetd.sh`, `tests/monarchy/test-greetd.sh`), behind `/etc/monarchy/display-manager`. Still to do: the first box; then, once every box has moved, the SDDM removals listed above. The theme step's root prompt (`omarchy-theme-set-splash-colors` goes through pkexec for accounts outside wheel) is settled before any kid logs in at greetd: either a polkit rule for that one helper, or skip it outside wheel.
 3. **Splash and initramfs.** The drop-in, the image check, the HOOKS swap, the removals.
 4. **Boot commands.** Done.
 5. **Docs.** `docs/boot-flow.md`, `docs/monarchy.md`, `docs/monarchy-clashes.md`, `docs/monarchy-install.md`, `README.md`, and the `Exec=` and greeter wording in ADRs 0002 and 0003, once the code they describe has changed.
@@ -64,12 +76,15 @@ Steps 2 and 3 roll out like a kernel: one box with a fallback kernel and a known
 
 Per `CODING_STANDARDS.md`, only the stranding surface:
 
-- Each assigned person gets a greetd config naming them on their VT, and VT 1 is `display-manager.service`.
-- No greetd instance is configured with autologin, and no two instances share a VT or a person.
+- Each assigned person gets a greetd config naming them on their VT, VT 1's is greetd.service's, and no config has an `initial_session` (`tests/monarchy/test-greetd.sh`).
+- No two people share a VT; a VT outside 1 to 5 or an account that does not exist gets nothing; apply refuses a box with nobody on VT 1.
+- The greeter copy runs its own config and QML, each person's screen carries their message, and a greeter.qml without the anchor fails the build.
 - A host image without the `zfs` hook or the keyfile fails apply.
 - The `omarchy-boot-cmdline` wrap leaves every parameter it did not set on the pool property (`tests/monarchy/test-boot-cmdline.sh`).
 
 ## To verify on the first box
+
+- The greeter copy runs at all: it was built against 4.6.1 and parsed, never started. Whether Quickshell follows the linked `ui/` files, and how the two-line message sits under the field.
 
 - Ctrl+Alt+F*n* while Omarchy's lock screen holds the session.
 - Whether `switch = false` waits again after a session on that VT ends, or starts the greeter in the background.
@@ -77,4 +92,3 @@ Per `CODING_STANDARDS.md`, only the stranding surface:
 - `omarchy-system-login-recover` after sleep: it restarts `display-manager.service` only when no seat session exists, so it should leave VTs 2 to 5 alone; confirm.
 - `omarchy-splash` beside `zfs`: what shows while the pool imports, the shutdown screens, and whether its 8-second wait for the GPU driver is enough after ZFSBootMenu's kexec, which leaves the GPU uninitialised.
 - Host image size with sway and Quickshell inside (60 to 65 MB today). `/boot` is on ZFS, so this costs load time, not ESP space.
-- Who calls `omarchy-system-login` besides setup, and whether anything re-enables autologin through it.

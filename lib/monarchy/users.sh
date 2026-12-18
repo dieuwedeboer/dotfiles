@@ -56,3 +56,40 @@ monarchy_ensure_users_conf() {
     monarchy_log "no $MONARCHY_USERS_CONF; asking for roles"
     bash "$setup" </dev/tty || monarchy_log "warning: monarchy-user-setup did not complete"
 }
+
+# The login screens: one VT per person, 1 to 5, from the optional third column
+# of users.conf. tty6 is never one of them; it stays a text login for the king.
+MONARCHY_MAX_VT=5
+
+# Emit "<vt> <username>" for every account with a VT, lowest VT first. A row
+# with a VT outside 1-5, a VT already taken, or an account that does not exist
+# is warned about and left without a login screen of its own.
+monarchy_user_vts() {
+    local conf=${1:-$MONARCHY_USERS_CONF}
+    [ -f "$conf" ] || return 0
+    local user vt
+    local -A taken=() seen=()
+    while read -r user _ vt _; do
+        user=${user%$'\r'}
+        vt=${vt%$'\r'}
+        case "$user" in
+            '' | \#*) continue ;;
+        esac
+        [ -n "$vt" ] || continue
+        if ! [[ $vt =~ ^[1-9]$ ]] || [ "$vt" -gt "$MONARCHY_MAX_VT" ]; then
+            monarchy_log "warning: VT '$vt' in $conf is not 1-$MONARCHY_MAX_VT; that account gets no login screen" >&2
+            continue
+        fi
+        if [ -n "${taken[$vt]:-}" ] || [ -n "${seen[$user]:-}" ]; then
+            monarchy_log "warning: VT $vt or its account is named twice in $conf; the later row gets no login screen" >&2
+            continue
+        fi
+        if ! getent passwd "$user" >/dev/null 2>&1; then
+            monarchy_log "warning: an account in $conf does not exist; VT $vt gets no login screen" >&2
+            continue
+        fi
+        taken[$vt]=1
+        seen[$user]=1
+        printf '%s %s\n' "$vt" "$user"
+    done <"$conf" | sort -n
+}

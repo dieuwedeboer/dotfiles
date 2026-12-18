@@ -1,0 +1,25 @@
+# One login screen per person after the first: greetd on VT %i, with the
+# config monarchy-update writes from /etc/monarchy/users.conf. VT 1 is
+# greetd.service, Omarchy's own, as display-manager.service.
+[Unit]
+Description=Greeter daemon on VT %i
+After=systemd-user-sessions.service plymouth-quit-wait.service
+After=getty@tty%i.service
+Conflicts=getty@tty%i.service
+
+[Service]
+Type=simple
+# As Omarchy's greetd.service.d/10-omarchy-wait-drm.conf does for VT 1.
+ExecStartPre=-/usr/bin/omarchy-system-wait-drm
+ExecStart=/usr/bin/greetd --config /etc/greetd/monarchy-vt%i.toml
+IgnoreSIGPIPE=no
+SendSIGHUP=yes
+TimeoutStopSec=30s
+KeyringMode=shared
+Restart=always
+RestartSec=1
+StartLimitBurst=5
+StartLimitInterval=30
+
+[Install]
+WantedBy=graphical.target
