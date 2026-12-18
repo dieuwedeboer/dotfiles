@@ -214,6 +214,23 @@ monarchy_enable_greetd_units() {
     monarchy_sudo systemctl disable sddm.service monarchy-sddm-resume.service >/dev/null 2>&1 || true
 }
 
+# Back on SDDM: the greetd instances on VTs 2 to 5 would otherwise still start
+# beside it at boot. SDDM's own enable takes display-manager.service back.
+monarchy_drop_greetd_instances() {
+    local vt
+    [ -f /etc/systemd/system/greetd@.service ] || return 0
+    command -v systemctl >/dev/null 2>&1 || return 0
+    for vt in $(seq 2 "$MONARCHY_MAX_VT"); do
+        if systemctl is-enabled --quiet "greetd@$vt.service" 2>/dev/null; then
+            monarchy_sudo systemctl disable "greetd@$vt.service"
+            monarchy_changed "disabled greetd@$vt.service (back on SDDM)"
+        fi
+        if [ "$(systemctl is-enabled "autovt@tty$vt.service" 2>/dev/null)" = masked ]; then
+            monarchy_sudo systemctl unmask "autovt@tty$vt.service"
+        fi
+    done
+}
+
 monarchy_greetd_apply() {
     grep -q '^1 ' <<<"$(monarchy_user_vts)" \
         || monarchy_die "no account has VT 1 in $MONARCHY_USERS_CONF; the screen shown at boot would have nobody's login"

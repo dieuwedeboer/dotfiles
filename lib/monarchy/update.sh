@@ -261,6 +261,7 @@ monarchy_sddm_apply() {
     if [ "$(monarchy_display_manager)" = greetd ]; then
         monarchy_greetd_apply
     else
+        monarchy_drop_greetd_instances
         monarchy_keep_sddm
     fi
     monarchy_apply_lock

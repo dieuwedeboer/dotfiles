@@ -42,7 +42,9 @@ Which display manager a box runs is a fact about the box. Until `/etc/monarchy/d
 1. `monarchy-user-setup`, giving each person a screen (VT 1 for whoever the box shows at boot).
 2. `echo greetd | sudo tee /etc/monarchy/display-manager`
 3. `monarchy-update`. It writes the greeter copy and the configs, enables `greetd.service` and the `greetd@` instances, disables SDDM and its resume helper, and stops nothing: the session keeps working until the next boot.
-4. Reboot. To go back: remove the file, `monarchy-update`, reboot.
+4. Reboot. To go back: remove the file, `monarchy-update --only=sddm` and `--only=overlay`, reboot. Back on SDDM, apply also disables the `greetd@` instances and unmasks their `autovt@` units.
+
+If the box comes up without a working login screen, tty6 (Ctrl+Alt+F6) is a text login: `sudo systemctl disable greetd@2 greetd@3 greetd@4 greetd@5 && sudo systemctl enable --force sddm && sudo reboot` brings SDDM back without Monarchy, and the steps above tidy up afterwards.
 
 On a greetd box apply removes `monarchy-switch-user`. The Super+Ctrl+U binding in `home/.config/hypr/bindings.lua` then does nothing; it goes with SDDM once every box has moved.
 
