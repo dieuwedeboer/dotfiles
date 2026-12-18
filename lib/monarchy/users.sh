@@ -14,9 +14,12 @@
 MONARCHY_USERS_CONF="${MONARCHY_USERS_CONF:-/etc/monarchy/users.conf}"
 
 # Every human account on the box, one per line: what getent knows with a uid
-# from 1000 up to, not including, nobody's 65534.
+# from 1000 up to, not including, nobody's 65534, and a shell that lets them
+# log in. Nix builders and container users sit in the same uid range.
 monarchy_human_accounts() {
-    getent passwd | awk -F: '$3 >= 1000 && $3 < 65534 { print $1 }' | sort
+    getent passwd |
+        awk -F: '$3 >= 1000 && $3 < 65534 && $7 !~ /\/(nologin|false)$/ { print $1 }' |
+        sort
 }
 
 # The VTs come from users.conf, so without one nobody has a login screen of
