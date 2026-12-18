@@ -220,6 +220,9 @@ EOF
 # soon as they agree again.
 MONARCHY_HOLD_BEGIN='# BEGIN monarchy-hold'
 MONARCHY_HOLD_END='# END monarchy-hold'
+MONARCHY_TITLEBARS_SO=${MONARCHY_TITLEBARS_SO:-/usr/lib/omarchy-hyprland-titlebars/titlebars.so}
+# The plugin version found unloadable and removed, so it is not reinstalled.
+MONARCHY_TITLEBARS_UNLOADABLE=${MONARCHY_TITLEBARS_UNLOADABLE:-/var/lib/monarchy/titlebars-unloadable}
 
 # The Hyprland version [omarchy]'s plugin pins, or nothing.
 monarchy_titlebars_hyprland_pin() {
@@ -248,6 +251,47 @@ monarchy_hyprland_hold_wanted() {
     monarchy_titlebars_pin_stale
 }
 
+# The sonames the installed plugin links against, in pacman's spelling:
+# libhyprgraphics.so.6 is libhyprgraphics.so=6-64. Its package does not declare
+# them all, so a library upgrade can break it while the Hyprland pin still
+# matches. That happened with hyprgraphics 0.8 on 14 December 2026.
+monarchy_titlebars_needed_sonames() {
+    [ -r "$MONARCHY_TITLEBARS_SO" ] || return 0
+    readelf -d "$MONARCHY_TITLEBARS_SO" 2>/dev/null \
+        | sed -n 's/.*Shared library: \[\(.*\)\]$/\1/p' \
+        | sed -n 's/^\(.*\.so\)\.\([0-9][0-9]*\)$/\1=\2-64/p'
+}
+
+# Whether the installed plugin links against a library this box no longer has.
+# Hyprland then shows a load error at every login.
+monarchy_titlebars_unloadable() {
+    [ -r "$MONARCHY_TITLEBARS_SO" ] || return 1
+    [[ $(ldd "$MONARCHY_TITLEBARS_SO" 2>/dev/null) == *"not found"* ]]
+}
+
+# Whether the repo still serves the plugin build already found unloadable.
+monarchy_titlebars_known_unloadable() {
+    [ -r "$MONARCHY_TITLEBARS_UNLOADABLE" ] || return 1
+    [ "$(cat "$MONARCHY_TITLEBARS_UNLOADABLE")" = "$(monarchy_repo_pkg_version omarchy-hyprland-titlebars)" ]
+}
+
+# An unloadable plugin cannot be mended by a hold: what it needs is gone. It is
+# removed, and its version recorded so it is not put back until [omarchy]
+# ships another build.
+monarchy_drop_unloadable_titlebars() {
+    local version tmp
+    monarchy_pkg_installed omarchy-hyprland-titlebars || return 0
+    monarchy_titlebars_unloadable || return 0
+    version=$(monarchy_installed_pkg_version omarchy-hyprland-titlebars)
+    tmp=$(mktemp)
+    printf '%s\n' "$version" >"$tmp"
+    monarchy_sudo mkdir -p "$(dirname "$MONARCHY_TITLEBARS_UNLOADABLE")"
+    monarchy_sudo install -m 644 "$tmp" "$MONARCHY_TITLEBARS_UNLOADABLE"
+    rm -f "$tmp"
+    monarchy_sudo pacman -R --noconfirm omarchy-hyprland-titlebars >/dev/null
+    monarchy_changed "removed omarchy-hyprland-titlebars $version: it links a library this box no longer has; the next [omarchy] build goes back in"
+}
+
 # $1 with the hold block removed, then put back under [options] holding $2,
 # a space-separated list of names, when $2 is not empty.
 monarchy_pacman_conf_with_hold() {
@@ -263,21 +307,33 @@ monarchy_pacman_conf_with_hold() {
 # What has to be held with Hyprland: the packages whose upgrade would take a
 # library version from it, and those that need one only a newer Hyprland stack
 # provides. Empty when nothing is held.
+#
+# The plugin is a second seed: an upgrade that drops a library its .so links
+# against is held with what has to stay with it, even while the pin matches.
+# The plugin itself is not held, so a rebuild from [omarchy] can still land.
 monarchy_hyprland_hold_set() {
-    monarchy_hyprland_hold_wanted || return 0
-    local tmp names rc=0
+    monarchy_pkg_installed omarchy-hyprland-titlebars || return 0
+    local tmp names="" more rc=0 hold_py
+    # shellcheck disable=SC2154  # monarchy_lib_dir is set by common.sh
+    hold_py="$monarchy_lib_dir/hold.py"
     tmp=$(mktemp -d)
     pacman -Qi >"$tmp/installed" || rc=1
     # Names no repo carries make -Si exit 1; the rest still print.
     # shellcheck disable=SC2046  # one name per word
     pacman -Si $(pacman -Qq) >"$tmp/repo" 2>/dev/null || true
     pacman -Qu >"$tmp/pending" 2>/dev/null || true
-    # shellcheck disable=SC2154  # monarchy_lib_dir is set by common.sh
-    names=$(python3 -I "$monarchy_lib_dir/hold.py" --installed "$tmp/installed" \
-        --repo "$tmp/repo" --pending "$tmp/pending" hyprland) || rc=1
+    if monarchy_hyprland_hold_wanted; then
+        names=$(python3 -I "$hold_py" --installed "$tmp/installed" \
+            --repo "$tmp/repo" --pending "$tmp/pending" hyprland) || rc=1
+        [ -n "$names" ] || rc=1
+    fi
+    monarchy_titlebars_needed_sonames >"$tmp/needs"
+    more=$(python3 -I "$hold_py" --installed "$tmp/installed" --repo "$tmp/repo" \
+        --pending "$tmp/pending" --needs "$tmp/needs" omarchy-hyprland-titlebars) || rc=1
     rm -rf "$tmp"
-    [ "$rc" = 0 ] && [ -n "$names" ] || return 1
-    printf '%s\n' "$names" | paste -sd' ' -
+    [ "$rc" = 0 ] || return 1
+    printf '%s\n%s\n' "$names" "$more" \
+        | { grep -vx -e '' -e omarchy-hyprland-titlebars || true; } | sort -u | paste -sd' ' -
 }
 
 # The Linux-Maximum of the installed zfs-dkms: the newest kernel series its
@@ -345,7 +401,7 @@ monarchy_apply_hyprland_hold() {
     rm -f "$tmp"
     monarchy_preserve_pacman_conf
     if [ -n "$names" ]; then
-        monarchy_changed "held $names (hyprland: the titlebars plugin's pin; kernels: zfs-dkms supports up to $(monarchy_zfs_dkms_max))"
+        monarchy_changed "held $names (hyprland stack: the titlebars plugin's pin and libraries; kernels: zfs-dkms supports up to $(monarchy_zfs_dkms_max))"
     else
         monarchy_changed "released the hold; nothing needs holding"
     fi

@@ -106,6 +106,8 @@ monarchy_install_packages() {
 
     monarchy_defer_to_migrations pkgs
 
+    monarchy_drop_unloadable_titlebars
+
     # pacman -T follows Provides (neovim satisfies nvim) in one query.
     local -a need=()
     mapfile -t need < <(pacman -T "${pkgs[@]}" || true)
@@ -119,6 +121,10 @@ monarchy_install_packages() {
             # waits until [omarchy] rebuilds it against what the repo ships.
             if [ "$pkg" = omarchy-hyprland-titlebars ] && monarchy_titlebars_pin_stale; then
                 monarchy_skipped "omarchy-hyprland-titlebars: it pins hyprland $(monarchy_titlebars_hyprland_pin), the repo has $(monarchy_repo_pkg_version hyprland)"
+                continue
+            fi
+            if [ "$pkg" = omarchy-hyprland-titlebars ] && monarchy_titlebars_known_unloadable; then
+                monarchy_skipped "omarchy-hyprland-titlebars $(monarchy_repo_pkg_version omarchy-hyprland-titlebars): this build links a library this box no longer has; it waits for the next [omarchy] build"
                 continue
             fi
             if monarchy_replaces_installed "$pkg"; then swap+=("$pkg"); else rest+=("$pkg"); fi

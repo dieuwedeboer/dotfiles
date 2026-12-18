@@ -44,3 +44,21 @@ to 0.57.2.
   CachyOS has, and each upgrade prints that hyprland was skipped.
 - The hold follows the plugin's own dependency, so there is nothing to bump.
   With the plugin removed, the hold goes too.
+
+## The plugin's own libraries
+
+On 14 December 2026 `hyprgraphics` 0.8 replaced `libhyprgraphics.so.6` with
+`.so.7` while the plugin's Hyprland pin still matched, so nothing was held.
+The plugin links `libhyprgraphics.so.6` without declaring `hyprgraphics`, so
+pacman could not see the break, and Hyprland showed a load error at every
+login. Two things changed:
+
+- The plugin is a second seed for the hold. The sonames its `.so` links
+  against, read with `readelf`, are passed to `hold.py` with `--needs`, and an
+  upgrade that would drop one is held with what has to stay with it. The
+  plugin itself is not held, so a rebuild from `[omarchy]` still lands.
+- A plugin that is already unloadable (`ldd` reports a library not found)
+  cannot be mended by a hold. The `packages` unit removes it and records its
+  version in `/var/lib/monarchy/titlebars-unloadable`, and skips reinstalling
+  it while `[omarchy]` still serves that version. Floating windows go without
+  titlebars until the next build.

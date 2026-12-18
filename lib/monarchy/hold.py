@@ -6,6 +6,10 @@ Reads `pacman -Qi` (installed) and `pacman -Si` (repo) output and the names
 sonames its installed version needs, so a pending upgrade that would stop
 providing one is held too; and a pending upgrade that needs a soname only the
 new version of a held package provides cannot go in either. ADR 0012.
+
+--needs names a file of sonames the seed links against but does not declare,
+one per line in pacman's spelling (libfoo.so=6-64). The titlebars plugin
+links libhyprgraphics without depending on hyprgraphics.
 """
 
 import argparse
@@ -59,11 +63,16 @@ def main() -> int:
     p.add_argument("--installed", required=True)
     p.add_argument("--repo", required=True)
     p.add_argument("--pending", required=True)
+    p.add_argument("--needs")
     p.add_argument("seed")
     args = p.parse_args()
     installed = parse(Path(args.installed).read_text())
     repo = parse(Path(args.repo).read_text())
     pending = {line.split()[0] for line in Path(args.pending).read_text().splitlines() if line.strip()}
+    if args.needs:
+        extra = {w for w in Path(args.needs).read_text().split() if ".so=" in w}
+        seed = installed.setdefault(args.seed, {"provides": set(), "depends": set()})
+        seed["depends"] = seed["depends"] | extra
     for name in sorted(closure(args.seed, installed, repo, pending)):
         print(name)
     return 0
