@@ -94,8 +94,9 @@ monarchy_greetd_config_path() {
 # its Hyprland config and its QML name each other by absolute path, so the
 # three are copied with those paths pointing here. The rest of ui/ is linked.
 # Fails, writing nothing, if any path or anchor is no longer where it was.
+# Builds the copy in $1, naming the folder it will run from, $2.
 monarchy_build_greeter() {
-    local out=$1 src=$MONARCHY_SPLASH f n vt user msg
+    local out=$1 dest=${2:-$MONARCHY_GREETER_DIR} src=$MONARCHY_SPLASH f n vt user msg
     for f in greeter greeter.lua ui/greeter.qml; do
         [ -f "$src/$f" ] || monarchy_die "missing $src/$f"
     done
@@ -107,7 +108,7 @@ monarchy_build_greeter() {
     n=$(grep -c '^export OMARCHY_GREETER_USER=\$user$' "$src/greeter")
     [ "$n" = 1 ] || monarchy_die "Omarchy's greeter no longer exports OMARCHY_GREETER_USER"
     local script
-    script=$(sed "s#$src/greeter.lua#$out/greeter.lua#" "$src/greeter")
+    script=$(sed "s#$src/greeter.lua#$dest/greeter.lua#" "$src/greeter")
     # shellcheck disable=SC2016 # $user is the greeter script's, not ours
     {
         sed '/^export OMARCHY_GREETER_USER=\$user$/q' <<<"$script"
@@ -125,7 +126,7 @@ monarchy_build_greeter() {
 
     n=$(grep -c "$src/ui/greeter.qml" "$src/greeter.lua")
     [ "$n" = 1 ] || monarchy_die "Omarchy's greeter.lua names greeter.qml $n times, expected 1"
-    sed "s#$src/ui/greeter.qml#$out/ui/greeter.qml#" "$src/greeter.lua" >"$out/greeter.lua"
+    sed "s#$src/ui/greeter.qml#$dest/ui/greeter.qml#" "$src/greeter.lua" >"$out/greeter.lua"
 
     # Splash.qml draws shell.message under the field; Omarchy's greeter has
     # none to give it.
@@ -145,7 +146,7 @@ monarchy_build_greeter() {
 monarchy_install_greeter() {
     local tmp
     tmp=$(mktemp -d)
-    ( monarchy_build_greeter "$tmp/greeter" ) || {
+    ( monarchy_build_greeter "$tmp/greeter" "$MONARCHY_GREETER_DIR" ) || {
         rm -rf "$tmp"
         monarchy_die "Monarchy's copy of Omarchy's greeter could not be built"
     }

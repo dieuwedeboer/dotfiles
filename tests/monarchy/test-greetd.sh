@@ -87,17 +87,24 @@ if ( monarchy_greetd_apply ) >/dev/null 2>&1; then fail "applied with nobody on 
 # --- the greeter copy --------------------------------------------------------
 
 printf 'king king 1\nqueen queen 2\n' >"$MONARCHY_USERS_CONF"
-monarchy_build_greeter "$tmp/built"
-bash -n "$tmp/built/greeter" || fail "the greeter script does not parse"
-grep -qF -- "--config $tmp/built/greeter.lua" "$tmp/built/greeter" || fail "the greeter still runs Omarchy's greeter.lua"
-grep -qF "quickshell --path $tmp/built/ui/greeter.qml" "$tmp/built/greeter.lua" || fail "greeter.lua still runs Omarchy's greeter.qml"
-grep -qF 'Quickshell.env("MONARCHY_GREETER_MESSAGE")' "$tmp/built/ui/greeter.qml" || fail "greeter.qml has no message"
-[ -L "$tmp/built/ui/Splash.qml" ] || fail "the rest of ui/ is not linked"
+# Built in a scratch folder and moved into place, as install does; the
+# scratch folder is gone by the time greetd runs it.
+monarchy_build_greeter "$tmp/scratch" "$MONARCHY_GREETER_DIR"
+mv "$tmp/scratch" "$MONARCHY_GREETER_DIR"
+bash -n "$MONARCHY_GREETER_DIR/greeter" || fail "the greeter script does not parse"
+lua=$(sed -n '/^exec /s/.*--config \([^ ]*\).*/\1/p' "$MONARCHY_GREETER_DIR/greeter")
+[ "$lua" = "$MONARCHY_GREETER_DIR/greeter.lua" ] || fail "the greeter runs '$lua', not its own greeter.lua"
+[ -f "$lua" ] || fail "the greeter.lua the greeter runs does not exist: $lua"
+qml=$(grep -o 'quickshell --path [^ "\x27;]*' "$lua" | awk '{print $3}')
+[ "$qml" = "$MONARCHY_GREETER_DIR/ui/greeter.qml" ] || fail "greeter.lua runs '$qml', not its own greeter.qml"
+[ -f "$qml" ] || fail "the greeter.qml greeter.lua runs does not exist: $qml"
+grep -qF 'Quickshell.env("MONARCHY_GREETER_MESSAGE")' "$qml" || fail "greeter.qml has no message"
+[ -e "$MONARCHY_GREETER_DIR/ui/Splash.qml" ] || fail "the rest of ui/ is not linked"
 
 # The message each person's screen gets, as the script would export it.
 msg_for() {
     # shellcheck disable=SC2016 # the script's $user, set here
-    bash -c 'user=$1; eval "$(sed -n "/^case \$user in$/,/^esac$/p" "$2")"; printf %s "$MONARCHY_GREETER_MESSAGE"' _ "$1" "$tmp/built/greeter"
+    bash -c 'user=$1; eval "$(sed -n "/^case \$user in$/,/^esac$/p" "$2")"; printf %s "$MONARCHY_GREETER_MESSAGE"' _ "$1" "$MONARCHY_GREETER_DIR/greeter"
 }
 [ "$(msg_for king)" = $'King\nNot you? Ctrl+Alt+F2 queen' ] || fail "king's message: '$(msg_for king)'"
 [ "$(msg_for queen)" = $'queen\nNot you? Ctrl+Alt+F1 King' ] || fail "queen's message: '$(msg_for queen)'"
