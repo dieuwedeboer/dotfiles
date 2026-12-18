@@ -105,7 +105,7 @@ zk_fallback_kvers() {
             zpkg=$(zk_owner "$ko") && break
         done
         [ -n "$zpkg" ] || continue
-        if printf '%s\n' "$removing" | grep -qxF -e "$kpkg" -e "$zpkg"; then
+        if grep -qxF -e "$kpkg" -e "$zpkg" <<<"$removing"; then
             continue
         fi
         printf '%s %s %s\n' "$kver" "$kpkg" "$zpkg"
@@ -142,8 +142,8 @@ zk_check_install() {
 
     while read -r kver; do
         [ -n "$kver" ] || continue
-        if printf '%s' "$packaged_in" | grep -qxF "$kver" \
-            || zk_packaged_kvers | grep -qxF "$kver"; then
+        if grep -qxF "$kver" <<<"$packaged_in" \
+            || grep -qxF "$kver" < <(zk_packaged_kvers); then
             continue
         fi
         if [ -n "$pattern" ] && ! [[ $kver =~ $pattern ]]; then
@@ -191,7 +191,7 @@ zk_check_initramfs() {
         base=$(cat "$dir/pkgbase")
         img="$ZK_BOOT/initramfs-$base.img"
         [ -e "$img" ] || continue
-        if ! zk_initramfs_list "$img" | grep -qE '(^|/)zfs\.ko'; then
+        if ! grep -qE '(^|/)zfs\.ko' < <(zk_initramfs_list "$img"); then
             zk_say "WARNING: $img has no zfs module; $base ($kver) cannot import the root pool"
             missing=1
         fi

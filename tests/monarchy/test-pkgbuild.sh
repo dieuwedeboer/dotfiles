@@ -82,8 +82,8 @@ if command -v bsdtar >/dev/null 2>&1; then
         || fail "planning refused a tree of purely unowned files"
     [ "$(cat "$rt/root/etc/unowned.conf")" = "hand-installed" ] \
         || fail "planning changed a file; it must only plan"
-    printf '%s\n' "${MONARCHY_OVERWRITE_ARGS[@]}" \
-        | grep -qx -- "--overwrite=$rt/root/etc/unowned.conf" \
+    grep -qx -- "--overwrite=$rt/root/etc/unowned.conf" \
+        < <(printf '%s\n' "${MONARCHY_OVERWRITE_ARGS[@]}") \
         || fail "the unowned collision did not become an --overwrite argument"
     [ -s "$elevated" ] || fail "planning probed paths without elevating"
 

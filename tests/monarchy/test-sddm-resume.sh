@@ -197,7 +197,7 @@ SH
     [ "$ok" = 1 ] || fail "httpd did not come up on $port"
     code=$(curl -sS -o "$tmp/resume.png" -w '%{http_code}' "http://127.0.0.1:$port/resume?user=king")
     [ "$code" = 200 ] || fail "resume httpd returned $code for king"
-    file "$tmp/resume.png" | grep -qi png || fail "resume httpd did not return a png"
+    grep -qi png <<<"$(file "$tmp/resume.png")" || fail "resume httpd did not return a png"
     [ -f "$state/http-activated" ] || fail "resume httpd did not call the helper"
     code=$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/resume?user=queen")
     [ "$code" = 404 ] || fail "resume httpd returned $code for a user with no session"
