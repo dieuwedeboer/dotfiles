@@ -138,9 +138,7 @@ monarchy_rebuild_overlay() {
         for name in "${MONARCHY_BIN_ALIAS[@]}"; do
             monarchy_sudo install -m 755 "$(monarchy_alias_stub_for "$name")" "/usr/local/bin/$name"
         done
-        # A previous apply symlinked every allowed name here, pointing into
-        # the clone that no longer exists. Those are dangling now, and a
-        # dangling /usr/local/bin entry shadows the real /usr/bin one.
+        # Anything here a list no longer names shadows the real /usr/bin one.
         monarchy_prune_stale_overlay_links
         monarchy_install_update
         monarchy_install_migrate
@@ -248,22 +246,33 @@ monarchy_install_migrate() {
 # first; once the clone is removed the link dangles and shadows
 # /usr/bin/omarchy, so `omarchy` stops working altogether.
 #
-# Only symlinks are pruned. Everything this overlay installs into
-# /usr/local/bin is a real file, so a symlink there is clone-era by
-# definition.
+# Real files go the same way. Everything this overlay installs into
+# /usr/local/bin is a copy of a stub, and a copy outlives the row that put it
+# there: dropping a name from bin.wrap left the old wrap shadowing the stock
+# command, as omarchy-screensaver, omarchy-update-system-pkgs and
+# omarchy-display-text-size all did. Nothing else installs omarchy-* here.
+#
+# Empty inventories mean they failed to load, not that nothing is overridden.
+# Pruning then would take every deny stub off the sudo path and let the
+# bootloader commands run, so it refuses instead.
 monarchy_prune_stale_overlay_links() {
     local dir="${MONARCHY_LOCAL_BIN:-/usr/local/bin}"
     local f name
+    if [ "${#MONARCHY_BIN_DENY[@]}" -eq 0 ] || [ "${#MONARCHY_BIN_WRAP[@]}" -eq 0 ]; then
+        monarchy_warn "bin.deny or bin.wrap loaded empty; not pruning $dir"
+        return 0
+    fi
     for f in "$dir"/omarchy "$dir"/omarchy-*; do
-        [ -L "$f" ] || continue
+        [ -L "$f" ] || [ -f "$f" ] || continue
         name=$(basename "$f")
         if monarchy_in_list "$name" "${MONARCHY_BIN_DENY[@]}" \
             || monarchy_in_list "$name" "${MONARCHY_BIN_WRAP[@]}" \
-            || monarchy_in_list "$name" "${MONARCHY_BIN_SKIP[@]}"; then
+            || monarchy_in_list "$name" "${MONARCHY_BIN_SKIP[@]}" \
+            || monarchy_in_list "$name" "${MONARCHY_BIN_ALIAS[@]}"; then
             continue
         fi
         monarchy_sudo rm -f "$f"
-        monarchy_log "pruned stale overlay link $f"
+        monarchy_log "pruned stale overlay entry $f"
     done
 }
 

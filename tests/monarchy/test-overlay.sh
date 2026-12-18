@@ -158,4 +158,35 @@ monarchy_build_update_root "$tmp/update-root" >/dev/null
 cmp -s "$tmp/update-root/bin/omarchy-update" "$tmp/src/bin/omarchy-update" \
     || fail "the update root's omarchy-update is not the packaged one"
 
+# --- the sudo path: stale copies go, listed stubs stay --------------------
+
+# /usr/local/bin precedes /usr/bin, so a copy left behind by a dropped row
+# shadows the stock command; a deny stub pruned by mistake lets a bootloader
+# command run under sudo.
+local_bin=$tmp/local-bin
+mkdir -p "$local_bin"
+export MONARCHY_LOCAL_BIN=$local_bin
+deny_name=${MONARCHY_BIN_DENY[0]}
+wrap_name=${MONARCHY_BIN_WRAP[0]}
+for name in "$deny_name" "$wrap_name" omarchy-dropped-wrap; do
+    printf '#!/bin/sh\n' >"$local_bin/$name"
+done
+ln -s "$tmp/nowhere" "$local_bin/omarchy-dangling"
+printf '#!/bin/sh\n' >"$local_bin/limine-mkinitcpio"
+
+monarchy_prune_stale_overlay_links
+[ -f "$local_bin/$deny_name" ] || fail "prune removed the listed deny stub $deny_name"
+[ -f "$local_bin/$wrap_name" ] || fail "prune removed the listed wrap $wrap_name"
+[ ! -e "$local_bin/omarchy-dropped-wrap" ] || fail "prune kept a file no list names"
+[ ! -L "$local_bin/omarchy-dangling" ] || fail "prune kept a dangling link"
+[ -f "$local_bin/limine-mkinitcpio" ] || fail "prune touched a name outside omarchy-*"
+
+saved_deny=("${MONARCHY_BIN_DENY[@]}")
+MONARCHY_BIN_DENY=()
+printf '#!/bin/sh\n' >"$local_bin/omarchy-dropped-wrap"
+monarchy_prune_stale_overlay_links 2>/dev/null
+[ -f "$local_bin/$wrap_name" ] && [ -f "$local_bin/omarchy-dropped-wrap" ] \
+    || fail "prune ran with an empty bin.deny"
+MONARCHY_BIN_DENY=("${saved_deny[@]}")
+
 echo "overlay tests passed"

@@ -1,3 +1,4 @@
+font-size = 12
 background-opacity = 0.88
 
 # From Omarchy migration 1780057136. Unlike foot.ini this file does not import
