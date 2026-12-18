@@ -347,6 +347,42 @@ monarchy_zfs_dkms_max() {
     done
 }
 
+# The Linux-Maximum of the zfs-dkms the coming -Syu installs, when the sync DB
+# has a newer one than is on disk; otherwise the installed one. Judged by the
+# installed one, a kernel held for zfs-dkms 2.4.4 sat out the very -Syu that
+# brought 2.4.5, the hold was released after it, and the kernel was left
+# pending for monarchy_refuse_partial_upgrade to stop the run on (18 December
+# 2026). Releasing it first is still guarded: 00-zfs-kernel-guard.hook reads
+# the same package from the cache inside the transaction. The download only
+# happens when MONARCHY_FULL_UPGRADE_NEXT=1, which update-pre sets; any other
+# caller reads the cache and falls back to the installed tree.
+monarchy_zfs_dkms_incoming_max() {
+    local installed repo ver dir pkg meta=""
+    installed=$(pacman -Q zfs-dkms 2>/dev/null | awk '{print $2}')
+    repo=$(monarchy_repo_pkg_version zfs-dkms)
+    if [ -z "$installed" ] || [ -z "$repo" ] || [ "$(vercmp "$repo" "$installed")" -le 0 ]; then
+        monarchy_zfs_dkms_max
+        return 0
+    fi
+    if [ "${MONARCHY_FULL_UPGRADE_NEXT:-0}" = 1 ]; then
+        monarchy_sudo pacman -Sw --noconfirm zfs-dkms >/dev/null 2>&1 \
+            || monarchy_trace "could not download zfs-dkms $repo; judging the kernel hold by the installed one"
+    fi
+    ver=${repo#*:}
+    ver=${ver%-*}
+    while read -r dir; do
+        [ -n "$dir" ] || continue
+        pkg=$(find "$dir" -maxdepth 1 -name "zfs-dkms-${repo#*:}-*.pkg.tar.*" ! -name '*.sig' 2>/dev/null | sort -V | tail -1)
+        [ -n "$pkg" ] || continue
+        meta=$(bsdtar -xOf "$pkg" "usr/src/zfs-$ver/META" 2>/dev/null) && break
+    done < <(pacman-conf CacheDir 2>/dev/null)
+    if [ -n "$meta" ]; then
+        printf '%s\n' "$meta" | awk -F': *' '$1 == "Linux-Maximum" { print $2; exit }'
+    else
+        monarchy_zfs_dkms_max
+    fi
+}
+
 # Whether the repo's build of kernel $1 is a newer series than $2, the
 # Linux-Maximum of zfs-dkms. The epoch goes first: 1:7.3 sorts below 7.2.
 monarchy_kernel_beyond_zfs() {
@@ -367,7 +403,7 @@ monarchy_kernel_beyond_zfs() {
 # after a zfs-dkms that supports the series is installed.
 monarchy_zfs_kernel_hold_set() {
     local max kernel held=()
-    max=$(monarchy_zfs_dkms_max)
+    max=$(monarchy_zfs_dkms_incoming_max)
     [ -n "$max" ] || return 0
     for kernel in $(pacman -Qqo /usr/lib/modules/*/vmlinuz 2>/dev/null | sort -u); do
         monarchy_pkg_installed "$kernel-zfs" && continue
@@ -401,7 +437,7 @@ monarchy_apply_hyprland_hold() {
     rm -f "$tmp"
     monarchy_preserve_pacman_conf
     if [ -n "$names" ]; then
-        monarchy_changed "held $names (hyprland stack: the titlebars plugin's pin and libraries; kernels: zfs-dkms supports up to $(monarchy_zfs_dkms_max))"
+        monarchy_changed "held $names (hyprland stack: the titlebars plugin's pin and libraries; kernels: zfs-dkms supports up to $(monarchy_zfs_dkms_incoming_max))"
     else
         monarchy_changed "released the hold; nothing needs holding"
     fi

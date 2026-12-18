@@ -42,8 +42,22 @@ chain, the pool, the kernel or pacman.conf without asking me first.
 
 Tell me in plain words what went wrong, whether it is safe to keep using and
 to reboot the machine as it is, and what will fix it. Ask before running
-anything that needs root, and once it is fixed, tell me to run
-monarchy-update again.
+anything that needs root, then run it yourself once I say yes: do not hand me
+commands to type.
+
+You have no terminal to type a sudo password into, so sudo will fail. Root
+goes through Omarchy's polkit dialog on my screen:
+
+- One command: pkexec <command>, with its full path.
+- Retrying the update: launch it in its own window, the way the Omarchy menu
+  does, with
+    omarchy-launch-floating-terminal-with-presentation omarchy-update
+  or, when Omarchy's part already landed and only monarchy needs applying,
+    omarchy-launch-floating-terminal-with-presentation omarchy-update --no-omarchy-update
+  It asks for root once in that dialog and holds it for the whole run, and
+  it already runs pacman -Syu itself: never run pacman -Syu separately first.
+  It returns at once; follow $log until the run ends, then tell me whether
+  it finished cleanly and whether a reboot is due.
 PROMPT
         )
         ;;
