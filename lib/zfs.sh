@@ -25,6 +25,9 @@ sudo install -Dm755 "$DOTFILES_DIR/lib/zfs-kernel.sh" /usr/local/lib/monarchy/zf
 sudo cp -f "$DOTFILES_DIR"/etc/pacman.d/hooks/*.hook /etc/pacman.d/hooks/
 # Their names before the 00- prefix moved them ahead of the removal hooks.
 sudo rm -f /etc/pacman.d/hooks/zfs-kernel-guard.hook /etc/pacman.d/hooks/zfs-fallback-kernel.hook
+sudo install -Dm644 "$DOTFILES_DIR/etc/systemd/system/systemd-journal-flush.service.d/monarchy-zfs-mount.conf" \
+    /etc/systemd/system/systemd-journal-flush.service.d/monarchy-zfs-mount.conf
+sudo systemctl daemon-reload
 
 monarchy_log "ARC cap"
 # Upstream's default zfs_arc_max is all of RAM. On a desktop the ARC then holds
