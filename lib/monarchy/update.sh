@@ -205,6 +205,7 @@ monarchy_prefix_apply() {
 monarchy_overlay_check() {
     [ -f "$monarchy_lib_dir/switch-user.sh" ] || monarchy_die "missing switch-user.sh"
     [ -f "$monarchy_lib_dir/user-setup.sh" ] || monarchy_die "missing user-setup.sh"
+    [ -f "$monarchy_lib_dir/agent-fix.sh" ] || monarchy_die "missing agent-fix.sh"
     [ -f "$monarchy_lib_dir/stubs/wrap-update.sh" ] || monarchy_die "missing wrap-update.sh"
     monarchy_check_session_lock_overlay
     monarchy_check_agent_marks
@@ -217,6 +218,7 @@ monarchy_overlay_apply() {
     monarchy_overlay_launcher_hides
     monarchy_install_switch_user
     monarchy_install_user_setup
+    monarchy_install_agent
 }
 
 # ---- leaves: the filtered omarchy-base.packages set ----------------------

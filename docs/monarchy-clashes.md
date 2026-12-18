@@ -113,14 +113,14 @@ There is nothing to regenerate. `monarchy_check_bin_hazards` greps the package
 `bin/` for `limine-entry-tool`, `limine-mkinitcpio`, `limine-install`,
 `limine-snapper`, `omarchy-refresh-pacman`, `use_omarchy_pacman_config`, a
 `pacman-*.conf`, `zroot/ROOT`, `/etc/pam.d/zfs-key`, or a `snapper`
-invocation, and halts an apply on any hit that is neither denied nor wrapped.
-`monarchy_check_overrides_exist` halts on a wrap or deny whose name upstream
-dropped.
+invocation. A hit that is neither denied nor wrapped is held as denied for the
+run and warned about (ADR 0017); the update carries on. A wrap or deny whose
+name upstream dropped is a warning.
 
 Classifying a reported name into `monarchy/bin.deny` or `monarchy/bin.wrap` is
-a file edit. That judgement stays human: `monarchy_check_migrations` and
-`monarchy_check_packages_deny` halt on anything unclassified for the same
-reason, and there is no canary box. `monarchy-update` is what then moves a box
+a file edit. That judgement stays human: unclassified migrations and base rows
+are held for the same reason, and there is no canary box. The notification at
+the end of the run opens an agent to recommend a row. `monarchy-update` is what then moves a box
 onto the new package.
 
 Deny is for damage, not for disappointment. A command that merely fails here —

@@ -50,7 +50,11 @@ monarchy_root_start() {
         status=0
         wait "$MONARCHY_ROOT_CO_PID" 2>/dev/null || status=$?
         case "$status" in
-            126) monarchy_die "the polkit dialog was dismissed; nothing was changed" ;;
+            126)
+                # Read by monarchy_offer_agent: a dismissed dialog is a choice.
+                # shellcheck disable=SC2034
+                MONARCHY_NO_AGENT=1
+                monarchy_die "the polkit dialog was dismissed; nothing was changed" ;;
             127) monarchy_die "no polkit agent answered. Is the Omarchy shell running? Start it with omarchy-restart-shell, or run this from a terminal" ;;
             *) monarchy_die "monarchy-root did not start (pkexec exited $status)" ;;
         esac

@@ -135,6 +135,50 @@ monarchy_classify_later() {
     MONARCHY_CLASSIFY_LATER+=("$1")
 }
 
+# At the end of a run, from the EXIT trap: when it stopped partway, or left
+# something for a person to classify, a notification that opens the default
+# coding agent on it. For someone who would not know where to start, it is
+# the difference between a stuck machine and a fixed one. $1 is the run's
+# exit status.
+#
+# Not after a choice the person made: a dismissed polkit dialog or Ctrl-C.
+# Not as root, whose session has no notification server. In the background,
+# because the EXIT trap has just restarted the shell, which owns the
+# notification server, and the toast has to wait for it to come back.
+MONARCHY_NO_AGENT=${MONARCHY_NO_AGENT:-0}
+
+monarchy_offer_agent() {
+    local rc=$1 agent=${MONARCHY_AGENT_BIN:-/usr/local/lib/monarchy/monarchy-agent}
+    local mode headline body urgency
+    local -a items=()
+    [ "$MONARCHY_NO_AGENT" != 1 ] || return 0
+    [ "$rc" != 130 ] || return 0
+    [ "${EUID:-$(id -u)}" -ne 0 ] || return 0
+    command -v omarchy-notification-send >/dev/null 2>&1 || return 0
+    [ -x "$agent" ] || agent="$monarchy_lib_dir/agent-fix.sh"
+    if [ "$rc" -ne 0 ] || [ "${#MONARCHY_UI_FAILED[@]}" -gt 0 ]; then
+        mode=stopped urgency=critical
+        headline="Monarchy update stopped partway"
+        body="Click to have an agent find out why and fix it."
+        items=("${MONARCHY_UI_FAILED[@]}")
+        [ "${#items[@]}" -gt 0 ] || items=("monarchy-update exited $rc")
+    elif [ "${#MONARCHY_CLASSIFY_LATER[@]}" -gt 0 ]; then
+        mode=classify urgency=normal
+        headline="Monarchy needs a decision"
+        body="${#MONARCHY_CLASSIFY_LATER[@]} new Omarchy change(s) to classify. Click for an agent's recommendation."
+        items=("${MONARCHY_CLASSIFY_LATER[@]}")
+    else
+        return 0
+    fi
+    # --exec rather than a libnotify action: the Omarchy shell runs clicks
+    # from its own hint. It consumes the rest of the line, so it is last, and
+    # each item rides as its own word so none is reparsed as a command.
+    setsid -f bash -c 'omarchy-notification-wait 2>/dev/null || true; exec "$@"' _ \
+        omarchy-notification-send --urgency "$urgency" -g "$(printf '\U000f01a5')" \
+        "$headline" "$body" --exec "$agent" "$mode" "${items[@]}" \
+        >/dev/null 2>&1 </dev/null || true
+}
+
 monarchy_die() {
     monarchy_log "error: $*"
     echo "monarchy: $*" >&2

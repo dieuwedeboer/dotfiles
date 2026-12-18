@@ -720,6 +720,19 @@ monarchy_install_user_setup() {
     fi
 }
 
+# What the notification at the end of a stopped or undecided run opens.
+MONARCHY_AGENT_BIN=${MONARCHY_AGENT_BIN:-/usr/local/lib/monarchy/monarchy-agent}
+
+monarchy_install_agent() {
+    local src="$monarchy_lib_dir/agent-fix.sh"
+    [ -f "$src" ] || monarchy_die "missing $src"
+    if monarchy_install_if_changed 755 "$src" "$MONARCHY_AGENT_BIN"; then
+        monarchy_changed "installed $MONARCHY_AGENT_BIN"
+    else
+        monarchy_trace "$MONARCHY_AGENT_BIN already current"
+    fi
+}
+
 monarchy_install_switch_user() {
     local src="$monarchy_lib_dir/switch-user.sh"
     [ -f "$src" ] || monarchy_die "missing $src"

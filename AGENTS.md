@@ -51,10 +51,12 @@ not a fork, not a clone, not a git commit. Which package (`omarchy` or
 read from what is installed and from `pacman.conf`; the repo serves every
 channel at once (ADR 0009), but only `omarchy` on `stable` must always work;
 the others are best effort (ADR 0013). There is no pin to bump. `monarchy-update` rebuilds the two local packages in
-`pkgbuilds/`, installs the current package from the box's channel, and halts
-if a new binary or migration touches Limine, snapper or `pacman.conf` without
-being classified into `monarchy/bin.deny`, `monarchy/bin.wrap` or
-`monarchy/migrations.deny`. Classifying it is a human call.
+`pkgbuilds/`, installs the current package from the box's channel, and holds
+back any new binary, migration or base-package row on a brick path that is not
+yet classified into `monarchy/bin.deny`, `monarchy/bin.wrap`,
+`monarchy/migrations.deny` or the package lists. The update finishes, warns,
+and raises a notification that opens an agent for a recommendation (ADR 0017).
+Classifying it is a human call.
 
 A row in `migrations.deny` is then enforced, not just recorded: the `user` unit
 marks it complete under `~/.local/state/omarchy/migrations/` so `omarchy-migrate`

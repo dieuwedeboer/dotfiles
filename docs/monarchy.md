@@ -22,7 +22,7 @@ The desktop comes from an official Omarchy package (`omarchy` or `omarchy-dev`, 
 
 ### Where the desktop comes from
 
-The `[omarchy]` repository, on whichever channel the box's `pacman.conf` names (ADR 0009). Boxes can differ: one on `omarchy-dev` from edge, taken for a Qt 6.12 fix that stable did not have yet (ADR 0003), another on `omarchy` from stable. A fresh box gets `omarchy` on stable. Pacman does the version pinning from there. Read that as: there is no git remote to follow, no commit pinned, and nothing to re-pin. `monarchy-update` installs whatever that channel currently carries and halts on a new binary or migration it cannot classify, which is the human step that used to be a pin bump.
+The `[omarchy]` repository, on whichever channel the box's `pacman.conf` names (ADR 0009). Boxes can differ: one on `omarchy-dev` from edge, taken for a Qt 6.12 fix that stable did not have yet (ADR 0003), another on `omarchy` from stable. A fresh box gets `omarchy` on stable. Pacman does the version pinning from there. Read that as: there is no git remote to follow, no commit pinned, and nothing to re-pin. `monarchy-update` installs whatever that channel currently carries and holds back a new binary, migration or package row it cannot classify (ADR 0017); classifying it is the human step that used to be a pin bump.
 
 Anything describing how to move this repo onto a newer upstream *commit* — a note, a skill, a stale paragraph — is describing the arrangement below, which ended. Check `pacman -Q omarchy omarchy-dev` and the `[omarchy]` block in `pacman.conf` before believing it.
 
@@ -144,7 +144,7 @@ Commands that call upstream's `omarchy_security_require_source_root` are copied 
 
 Matching on content rather than on a list of names is both smaller and stronger: a whitelist cannot notice a hazard that arrives under a *renamed* binary, and this does. `monarchy_check_overrides_exist` is the other half — a wrap or deny for a name upstream dropped is dead weight that would hide exactly that rename.
 
-There is nothing to regenerate after an upgrade. Classify a reported name into `monarchy/bin.deny` or `monarchy/bin.wrap` and re-run.
+There is nothing to regenerate after an upgrade. A reported name is held as denied until it is classified into `monarchy/bin.deny` or `monarchy/bin.wrap` (ADR 0017); classify it and re-run.
 
 ### Launcher hides
 
@@ -152,7 +152,7 @@ There is nothing to regenerate after an upgrade. Classify a reported name into `
 
 The overlay is **subtractive**, not a replacement. `monarchy_overlay_launcher_hides` copies the packaged list, drops the names in `launcher.unhides` with a single `grep -vxF -f`, and writes the rest into the exploded `default/omarchy/`. A row a later Omarchy release adds still hides, which a Monarchy-owned list would have quietly stopped doing. Same reason `bin.wrap` is not a whitelist: the interesting case is the name that arrives *after* the decision was made.
 
-`monarchy_check_launcher_unhides` fails when a row is no longer in the packaged list. A name upstream stops hiding makes the row a no-op, and a no-op row is indistinguishable from one that works — the same rot `monarchy_check_overrides_exist` catches for a dropped binary, and `monarchy_check_applications_drop` for a dropped `.desktop`. It runs in `monarchy_classify_check`, so an update refuses before apply rather than after.
+`monarchy_check_launcher_unhides` warns when a row is no longer in the packaged list. A name upstream stops hiding makes the row a no-op, and a no-op row is indistinguishable from one that works — the same rot `monarchy_check_overrides_exist` catches for a dropped binary, and `monarchy_check_applications_drop` for a dropped `.desktop`. It runs in `monarchy_classify_check`, so the warning comes before apply rather than after.
 
 `libreoffice-fresh` is the case it was written for. The package ships all six applications and Omarchy shows three; `base`, `draw` and `math` are unhidden. Base additionally wants a `java-runtime` for its default HSQLDB engine, which is a package to install, not something the launcher can fix.
 
@@ -174,7 +174,7 @@ The path is the box's channel, and `monarchy_load_channel` reads it back from he
 
 `monarchy_install_packages` reads `install/omarchy-base.packages` from the package tree, subtracts `monarchy/packages.deny`, `pacman -S --needed --noconfirm`, writes `/var/lib/monarchy/packages.installed`. Do not install from `omarchy-other.packages`. Hardware stays CachyOS `chwd` plus `hardware/`.
 
-`--update` is snapshot, fetch, classify, then apply. `monarchy_classify_check` fails if `omarchy-base.packages` has a row on a brick path (`monarchy_package_hazard`: kernels, boot loaders, snapshots, ZFS, display managers, Omarchy's own package, power daemons) that is in neither `packages.deny` nor `packages.allow`. Every other row is installed (ADR 0010). Apply then installs the current filtered set with `--needed`.
+`--update` is snapshot, fetch, classify, then apply. `monarchy_classify_check` warns, and the row is held out of the leaves, if `omarchy-base.packages` has a row on a brick path (`monarchy_package_hazard`: kernels, boot loaders, snapshots, ZFS, display managers, Omarchy's own package, power daemons) that is in neither `packages.deny` nor `packages.allow`. Every other row is installed (ADR 0010). Apply then installs the current filtered set with `--needed`.
 
 ### Packages
 
@@ -273,10 +273,10 @@ it asserts what that unit's apply is supposed to have just produced. Checking
 first aborted every fresh box on `session`, and every converting box on `sddm`.
 
 `--update` does not run the check sweep before the apply, for the same reason.
-It runs `monarchy_classify_check` — the guards that stop a new upstream release
-landing a migration, binary, package row, dropped `applications.drop` name or
-stale `launcher.unhides` row that a human has not classified. Those are the only preconditions an update
-has. A postcondition reset by a package upgrade is the ordinary case for an
+It runs `monarchy_classify_check` — the guards that hold back a migration,
+binary or package row a new upstream release brings that a human has not
+classified, and warn about a dropped `applications.drop` name or stale
+`launcher.unhides` row (ADR 0017). Nothing about them stops the update. A postcondition reset by a package upgrade is the ordinary case for an
 updater, not an error: every `hyprland` upgrade replaces
 `/usr/share/wayland-sessions/hyprland.desktop` and drops the `NoDisplay=true`
 that `monarchy_install_omarchy_session` writes. A sweep first refuses the
@@ -479,7 +479,7 @@ Eight files remain, and each one names the failure it exists for:
 | --- | --- |
 | `test-sddm.sh` | A stock Hyprland session marked `Hidden=true` (uwsm refuses it), or a username reaching the generated greeter QML unquotable |
 | `test-sddm-resume.sh` | The greeter resuming somebody else's live session, or a query-string username reaching a shell |
-| `test-overlay.sh` | A needed command missing from `$OMARCHY_PATH/bin`, replaced by a deny stub, or an unclassified binary that drives limine |
+| `test-overlay.sh` | A needed command missing from `$OMARCHY_PATH/bin`, replaced by a deny stub, or an unclassified binary that drives limine reaching PATH as itself |
 | `test-pkgbuild.sh` | A bootloader package landing; overwrite planning following the legacy symlink out of the install root |
 | `test-splash.sh` | Plymouth before zfs with no keyfile in the initramfs: a splash screen that cannot be typed into |
 | `test-migrations.sh` | A denied migration still offered by `omarchy-migrate` |
@@ -520,7 +520,7 @@ An account that predates Omarchy has no `~/.local/state/omarchy/migrations`, bec
 
 Every Omarchy migration runs unless it cannot run without a risk of bricking this host (ADR 0005). `lib/monarchy/migrate.sh` holds the check: a short list of brick paths (boot loader and initramfs config, Omarchy's kernel packages, ZFS, package sources, PAM, sudoers, SDDM, USB authorisation), plus any call to a `bin.deny` or `bin.wrap` name and any `omarchy-pkg-add` of a `packages.deny` package. Limine and snapper are not on it: upstream's migrations check for them before acting, and `bin.alias` maps the Limine rebuild onto `mkinitcpio -P`.
 
-A pending migration that matches and has no row in `migrations.deny` or `migrations.allow` stops two things until a human classifies it: `monarchy_check_migrations` (the `prefix` unit, and `monarchy_classify_check`), and `omarchy-migrate` itself. The overlay wraps that name onto `/usr/local/bin/monarchy-migrate`, which reads its rules from `/var/lib/monarchy/migration-rules` because it runs in every account; the notification's "click to run" goes through it. Inside the real `omarchy-update` the wrap does nothing, and `monarchy_after_omarchy_update` calls it once classification is done.
+A pending migration that matches and has no row in `migrations.deny` or `migrations.allow` is warned about by `monarchy_check_migrations` (the `prefix` unit, and `monarchy_classify_check`) and blocks `omarchy-migrate` until a human classifies it; the update itself carries on (ADR 0017). The overlay wraps that name onto `/usr/local/bin/monarchy-migrate`, which reads its rules from `/var/lib/monarchy/migration-rules` because it runs in every account; the notification's "click to run" goes through it. Inside the real `omarchy-update` the wrap does nothing, and `monarchy_after_omarchy_update` calls it once classification is done.
 
 `monarchy_mark_denied_migrations` (the `user` unit) is what makes the decision bite. Omarchy records completion as an empty per-user marker under `~/.local/state/omarchy/migrations/`, and the `omarchy` package pre-marks all of them into `/etc/skel`, so a fresh account skips every migration that predates it. Marking a denied one complete is the same mechanism, and `omarchy-migrate` then drops it from `--pending`.
 
