@@ -240,6 +240,8 @@ monarchy_greetd_apply() {
     monarchy_enable_greetd_units
     monarchy_assert_greetd_runtime
     monarchy_log "greetd is the display manager from the next boot: $(monarchy_vt_legend)"
+    systemctl is-active --quiet greetd.service \
+        || monarchy_reboot_needed "greetd takes over the login screen"
 }
 
 monarchy_assert_greetd_runtime() {

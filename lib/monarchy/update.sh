@@ -17,10 +17,15 @@ monarchy_check_migrations() {
     # --pending exits 1 when nothing is pending.
     found=$( { OMARCHY_PATH="$MONARCHY_SRC" "$MONARCHY_SRC/bin/omarchy-migrate" --pending 2>/dev/null || true; } \
         | monarchy_unclassified_hazards "$dir")
-    if [ -n "$found" ]; then
-        printf '  %s\n' "${found//$'\n'/$'\n'  }" >&2
-        monarchy_die "classify the migrations above into migrations.allow or migrations.deny"
-    fi
+    # Left unclassified rather than stopping the run: monarchy-migrate holds
+    # every pending migration while one of these is waiting, and Omarchy
+    # keeps reminding the person that migrations are pending.
+    local line
+    while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        monarchy_warn "migration $line; unclassified, so pending migrations wait until migrations.allow or migrations.deny names it"
+        monarchy_classify_later "migration ${line%%:*}"
+    done <<<"$found"
     return 0
 }
 
@@ -56,23 +61,14 @@ monarchy_check_packages_deny() {
     done
 
     # Every other row is installed unless it sits on a brick path and nobody
-    # has read it yet. ADR 0010.
-    # shellcheck source=migrate.sh
-    source "$monarchy_lib_dir/migrate.sh"
-    local pkg kind new=0
-    while read -r pkg; do
-        [ -n "$pkg" ] || continue
-        case "$pkg" in
-            \#*) continue ;;
-        esac
-        monarchy_in_list "$pkg" "${MONARCHY_PKG_DENY[@]}" "${MONARCHY_PKG_ALLOW[@]}" && continue
-        kind=$(monarchy_package_hazard "$pkg")
-        if [ -n "$kind" ]; then
-            echo "omarchy-base.packages row on a brick path ($kind): $pkg" >&2
-            new=1
-        fi
-    done <"$list"
-    [ "$new" = 0 ] || monarchy_die "classify the rows above into packages.deny or packages.allow"
+    # has read it yet (ADR 0010). Those are held back, not installed, until a
+    # person classifies them: monarchy_hold_unclassified denied them when the
+    # inventories loaded.
+    local row
+    for row in "${MONARCHY_PKG_HELD[@]}"; do
+        monarchy_warn "omarchy-base.packages row on a brick path: $row; held back until packages.deny or packages.allow names it"
+        monarchy_classify_later "package ${row%% *}"
+    done
     return 0
 }
 
@@ -81,7 +77,7 @@ monarchy_check_applications_drop() {
     [ -f "$MONARCHY_MISC/applications.drop" ] || monarchy_die "missing applications.drop"
     for name in "${MONARCHY_APP_DROP[@]}"; do
         [ -f "$MONARCHY_SRC/applications/${name}.desktop" ] \
-            || monarchy_die "applications.drop $name missing from the omarchy package applications/"
+            || monarchy_warn "applications.drop $name is no longer in the omarchy package applications/; drop the row"
     done
     return 0
 }
@@ -107,6 +103,27 @@ monarchy_check_applications_drop() {
 # zfs-snapshot-pre-update keeps three snapshots, so a full apply is an
 # expensive way to iterate on one subsystem.
 MONARCHY_UNITS=(guards privilege pacman packaging prefix overlay leaves settings sddm session logind portals user splash)
+
+# What a unit is doing, in the words the run shows. The unit's own name is
+# printed dim beside it: it is what --only takes.
+monarchy_unit_label() {
+    case "$1" in
+        privilege) echo "Setting up root access" ;;
+        pacman) echo "Ordering pacman repositories" ;;
+        packaging) echo "Installing Omarchy" ;;
+        prefix) echo "Preparing the working prefix" ;;
+        overlay) echo "Rebuilding the overlay" ;;
+        leaves) echo "Installing Omarchy's base packages" ;;
+        settings) echo "Pointing settings at the overlay" ;;
+        sddm) echo "Setting up the login screen" ;;
+        session) echo "Registering the Omarchy session" ;;
+        logind) echo "Setting the power key and lid" ;;
+        portals) echo "Setting portals and environment" ;;
+        user) echo "Setting up the king's account" ;;
+        splash) echo "Setting the boot splash" ;;
+        *) echo "$1" ;;
+    esac
+}
 
 monarchy_unit_exists() {
     local u
@@ -349,7 +366,7 @@ monarchy_check() {
     monarchy_load_channel
     monarchy_load_inventories
     total=$(monarchy_unit_total)
-    monarchy_section "Monarchy — check${MONARCHY_ONLY:+ (only $MONARCHY_ONLY)}"
+    monarchy_section "Monarchy — check${MONARCHY_ONLY:+ (only $MONARCHY_ONLY)}" "$MONARCHY_UI_ICON_MONARCHY"
     # There is no clone to fall back on any more: MONARCHY_SRC is a
     # pacman-owned path, so a dry run either has the omarchy package or the
     # units that need it return early.
@@ -360,7 +377,7 @@ monarchy_check() {
         [ "$u" = guards ] && continue
         [ -z "${MONARCHY_ONLY:-}" ] || [ "$u" = "$MONARCHY_ONLY" ] || continue
         n=$((n + 1))
-        monarchy_step "$u" "$n" "$total"
+        monarchy_step "Checking $u" "$n/$total"
         "monarchy_${u}_check"
     done
     monarchy_trace "check passed${MONARCHY_ONLY:+ (only $MONARCHY_ONLY)}"
@@ -400,14 +417,15 @@ monarchy_apply() {
     # they still run before anything is touched.
     # Same floor for apply: the guards run whatever --only says.
     total=$(monarchy_unit_total)
-    monarchy_section "Monarchy${MONARCHY_ONLY:+ — only $MONARCHY_ONLY}"
+    [ "${MONARCHY_SECTION_OPEN:-0}" = 1 ] \
+        || monarchy_section "Monarchy${MONARCHY_ONLY:+ — only $MONARCHY_ONLY}" "$MONARCHY_UI_ICON_MONARCHY"
     monarchy_guards_check
     for u in "${MONARCHY_UNITS[@]}"; do
         [ "$u" = guards ] && continue
         [ -z "${MONARCHY_ONLY:-}" ] || [ "$u" = "$MONARCHY_ONLY" ] || continue
         n=$((n + 1))
         started=$SECONDS
-        monarchy_step "$u" "$n" "$total"
+        monarchy_step "$(monarchy_unit_label "$u")" "$u"
         "monarchy_${u}_apply"
         "monarchy_${u}_check"
         monarchy_step_took "$((SECONDS - started))"
@@ -458,12 +476,21 @@ monarchy_update() {
     # be refreshed, before this runs.
     monarchy_assert_omarchy_channel
     monarchy_snapshot_first
+    # One heading over everything monarchy does after Omarchy's update, the
+    # build and the classification included.
+    monarchy_section "Monarchy" "$MONARCHY_UI_ICON_MONARCHY"
     # Build and install the packages before classifying, so a new upstream
     # version is classified against the tree that is about to be applied
     # rather than the one already on disk.
+    monarchy_step "Building monarchy packages"
     monarchy_build_packages
-    monarchy_classify_check
-    monarchy_apply
+    if [ -z "${MONARCHY_ONLY:-}" ]; then
+        monarchy_step "Checking the new release for classification"
+        # Built packages can bring a new bin/ or base list: hold against it.
+        monarchy_load_inventories
+        monarchy_classify_check
+    fi
+    MONARCHY_SECTION_OPEN=1 monarchy_apply
 }
 
 # ---- the real Omarchy update, bracketed ---------------------------------
@@ -485,7 +512,8 @@ monarchy_real_omarchy_update() {
     local real="$MONARCHY_SRC/bin/omarchy-update"
     local root=${MONARCHY_UPDATE_ROOT:-/usr/local/share/omarchy-update}
     [ -x "$real" ] || monarchy_die "missing $real; is the omarchy package installed?"
-    monarchy_section "Omarchy"
+    monarchy_section "Omarchy" "$MONARCHY_UI_ICON_OMARCHY" \
+        "what's new: https://github.com/omacom/omarchy/releases/latest"
     # Never through the overlay: its omarchy-update is the wrapper that got
     # us here. Not from /usr/bin either: omarchy-update sets PATH to
     # $OMARCHY_PATH/bin first and refuses to run from anywhere but there, so
@@ -504,21 +532,32 @@ monarchy_real_omarchy_update() {
     # which runs $SHELL -c. A login shell's config can reorder PATH, and
     # 4.5.0 no longer resets it: under fish the root's bin/ went last, and
     # omarchy-update-stay-awake refused to run from outside OMARCHY_PATH.
+    #
+    # Always -y: the polkit dialog at the start of the run is the person's
+    # yes, so upstream's "Ready to update?" would be asking twice. -y alone
+    # also means unattended, which answers every later question by default;
+    # OMARCHY_UPDATE_UNATTENDED=0 keeps those questions when someone is
+    # watching, as omarchy-channel-set and omarchy-region-set do upstream.
+    local unattended=1
+    if monarchy_can_prompt && [ "${MONARCHY_ASSUME_YES:-0}" != 1 ]; then
+        unattended=0
+    fi
     ( export OMARCHY_PATH="$root" MONARCHY_IN_OMARCHY_UPDATE=1 SHELL=/usr/bin/bash
+      export OMARCHY_UPDATE_UNATTENDED=$unattended
       export PATH="$root/bin:${PATH:-/usr/bin}"
-      "$root/bin/omarchy-update" "$@" )
+      "$root/bin/omarchy-update" -y "$@" )
 }
 
 # What upstream runs that monarchy had to hold back until classification was
 # done, run now that it is. monarchy_apply has marked every denied migration
 # complete, so omarchy-migrate offers only the ones nobody has objected to.
 monarchy_after_omarchy_update() {
-    monarchy_section "Omarchy, after classification"
+    monarchy_section "Finishing up" "$MONARCHY_UI_ICON_FINISH"
     # Same subshell rule as above: these resolve their siblings through the
     # overlay, and nothing after them should.
     # Through the overlay wrap, so monarchy-migrate checks them first.
     if [ -x "$MONARCHY_PATH/bin/omarchy-migrate" ]; then
-        monarchy_step "migrations"
+        monarchy_step "Running migrations"
         ( export OMARCHY_PATH
           export PATH="$MONARCHY_PATH/bin:${PATH:-/usr/bin}"
           "$MONARCHY_PATH/bin/omarchy-migrate" ) \
@@ -527,7 +566,7 @@ monarchy_after_omarchy_update() {
     # The bar's update widget. Harmless when there is nothing to report, and
     # the whole reason the widget went quiet was that this never ran.
     if [ -x "$MONARCHY_SRC/bin/omarchy-update-status" ]; then
-        monarchy_step "update status"
+        monarchy_step "Refreshing update status"
         ( export OMARCHY_PATH
           export PATH="$MONARCHY_PATH/bin:${PATH:-/usr/bin}"
           "$MONARCHY_SRC/bin/omarchy-update-status" >/dev/null 2>&1 ) \
@@ -550,7 +589,7 @@ monarchy_after_omarchy_update() {
         export OMARCHY_UPDATE_UNATTENDED=1
     fi
     if [ -x "$restart" ]; then
-        monarchy_step "service restarts"
+        monarchy_step "Restarting services"
         ( export OMARCHY_PATH
           export PATH="$MONARCHY_PATH/bin:${PATH:-/usr/bin}"
           "$restart" --services-only ) \
@@ -564,11 +603,20 @@ monarchy_after_omarchy_update() {
         monarchy_deferred_update_steps || boot_verified=0
     fi
     if [ "$boot_verified" = 1 ] && [ -x "$restart" ]; then
-        monarchy_step "reboot"
-        ( export OMARCHY_PATH
-          export PATH="$MONARCHY_PATH/bin:${PATH:-/usr/bin}"
-          "$restart" --reboot-only ) \
+        # Never a prompt: the reboot is the person's to take, and a reflexive
+        # Enter on upstream's Yes would take it for them. Unattended, upstream
+        # says what needs a reboot and how; the statistics card repeats it.
+        monarchy_step "Checking for a needed reboot"
+        local said line
+        said=$( export OMARCHY_PATH OMARCHY_UPDATE_UNATTENDED=1
+                export PATH="$MONARCHY_PATH/bin:${PATH:-/usr/bin}"
+                "$restart" --reboot-only 2>&1 ) \
             || monarchy_trace "omarchy-update-restart --reboot-only did not complete"
+        while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            monarchy_log "$line"
+            monarchy_reboot_needed "${line%%.*}"
+        done <<<"$said"
     fi
 }
 
@@ -591,7 +639,7 @@ monarchy_deferred_update_steps() {
     if [ "$held" = 0 ]; then
         monarchy_warn "AUR packages were not updated: the run's authorization could not be ended first; run omarchy-update-aur-pkgs when ready"
     elif [ -x "$MONARCHY_SRC/bin/omarchy-update-aur-pkgs" ]; then
-        monarchy_step "AUR packages"
+        monarchy_step "Updating AUR packages"
         ( export OMARCHY_PATH OMARCHY_SUDO_NO_UPDATE=1 MONARCHY_ROOT_EACH=1
           export PATH="$wrapper:$MONARCHY_PATH/bin:${PATH:-/usr/bin}"
           "$MONARCHY_SRC/bin/omarchy-update-aur-pkgs" ) \
@@ -599,7 +647,7 @@ monarchy_deferred_update_steps() {
         sudo -k 2>/dev/null || true
     fi
     [ -x "$MONARCHY_SRC/bin/omarchy-update-boot" ] || return 0
-    monarchy_step "boot files"
+    monarchy_step "Verifying boot files"
     if ! ( export OMARCHY_PATH OMARCHY_SUDO_NO_UPDATE=1 MONARCHY_ROOT_EACH=1
            export PATH="$wrapper:$MONARCHY_PATH/bin:${PATH:-/usr/bin}"
            "$MONARCHY_SRC/bin/omarchy-update-boot" ); then

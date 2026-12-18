@@ -31,7 +31,7 @@ household_mise() {
 }
 
 household_dotfiles() {
-    monarchy_step "dotfiles (mise)"
+    monarchy_step "Linking dotfiles"
     local root="$DOTFILES_DIR/home"
     local conf="$HOME/.config/mise/conf.d/20-dotfiles.toml"
     local have
@@ -145,7 +145,7 @@ household_retire_chezmoi() {
 }
 
 household_services() {
-    monarchy_step "services and groups"
+    monarchy_step "Enabling services and groups"
     command -v systemctl >/dev/null 2>&1 || return 0
     local unit
     for unit in docker.socket sshd; do
@@ -164,7 +164,7 @@ household_services() {
 }
 
 household_firewall() {
-    monarchy_step "firewall"
+    monarchy_step "Configuring the firewall"
     if ! command -v ufw >/dev/null 2>&1; then
         monarchy_skipped "ufw not installed; firewall rules"
         return 0
@@ -189,7 +189,7 @@ household_firewall() {
 }
 
 household_tweaks() {
-    monarchy_step "system tweaks"
+    monarchy_step "Applying system tweaks"
     if [ -f /etc/mkinitcpio.conf ] && grep -q "^HOOKS.*fsck" /etc/mkinitcpio.conf; then
         monarchy_sudo sed -i '/^HOOKS/s/fsck//' /etc/mkinitcpio.conf
         monarchy_changed "removed the fsck hook from mkinitcpio.conf"
@@ -201,25 +201,24 @@ household_tweaks() {
 }
 
 household_refresh() {
-    monarchy_section "Household"
+    monarchy_section "Home base" "$MONARCHY_UI_ICON_HOME"
 
     # packages_install emits its own steps: pacman, AUR, unwanted.
     packages_install
 
     # shellcheck source=agents.sh
     source "$LIB_DIR/agents.sh"
-    monarchy_step "agent home (~/.agents)"
+    monarchy_step "Setting up the agent home"
     agents_materialize_home
 
     household_dotfiles
 
-    monarchy_step "agent skills from lock"
     agents_restore_skills
 
-    monarchy_step "agent tools (mise)"
+    monarchy_step "Installing agent tools"
     agents_install_tools
 
-    monarchy_step "rEFInd theme and memtest"
+    monarchy_step "Theming rEFInd"
     # refind.sh is a subprocess, so its ledger does not reach this summary.
     # Exit 2 is "nothing to theme"; any other failure is still a leaf.
     local rc=0
@@ -234,12 +233,13 @@ household_refresh() {
     household_firewall
     household_tweaks
 
-    monarchy_step "hardware quirks"
+    monarchy_step "Applying hardware quirks"
     "$DOTFILES_DIR/hardware/apply.sh"
 
-    monarchy_step "ZFS monitoring and snapshots"
+    monarchy_step "Setting up ZFS snapshots"
     "$LIB_DIR/zfs.sh"
 
+    monarchy_step "Sharing game libraries"
     # shellcheck source=games.sh
     source "$LIB_DIR/games.sh"
     games_apply

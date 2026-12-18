@@ -19,6 +19,9 @@ monarchy_load_inventories() {
     mapfile -t MONARCHY_BIN_ALIAS < <(monarchy_load_list "$MONARCHY_MISC/bin.alias")
     mapfile -t MONARCHY_APP_DROP < <(monarchy_load_list "$MONARCHY_MISC/applications.drop")
     mapfile -t MONARCHY_LAUNCHER_UNHIDE < <(monarchy_load_list "$MONARCHY_MISC/launcher.unhides")
+    if declare -F monarchy_hold_unclassified >/dev/null; then
+        monarchy_hold_unclassified
+    fi
 }
 
 monarchy_in_list() {

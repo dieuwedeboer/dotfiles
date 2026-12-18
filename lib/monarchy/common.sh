@@ -66,7 +66,17 @@ monarchy_log_line() {
     if [ "${VERBOSE:-0}" = 1 ]; then
         echo "$line"
     elif [ "$quiet" != 1 ]; then
-        printf '      %s%s%s\n' "${MONARCHY_UI_DIM:-}" "$*" "${MONARCHY_UI_OFF:-}"
+        local kind=${MONARCHY_UI_KIND:-} text=$*
+        case "$text" in
+            warning:\ *) kind=warning text=${text#warning: } ;;
+            skipped:\ *) kind=skipped text=${text#skipped: } ;;
+            error:\ *) kind=error text=${text#error: } ;;
+        esac
+        if declare -F monarchy_ui_detail >/dev/null; then
+            monarchy_ui_detail "$kind" "$text"
+        else
+            printf '      %s\n' "$*"
+        fi
     fi
     if [ -w "$MONARCHY_LOG" ] \
         || { [ ! -e "$MONARCHY_LOG" ] && [ -w "$(dirname "$MONARCHY_LOG")" ]; }; then
@@ -112,6 +122,17 @@ monarchy_ensure_log() {
         monarchy_log "warning: cannot write $MONARCHY_LOG; logging to journald only"
     fi
     return 0
+}
+
+# Something a person has to classify. Collected so the end of the run can
+# point at all of it at once.
+MONARCHY_CLASSIFY_LATER=()
+monarchy_classify_later() {
+    local item
+    for item in "${MONARCHY_CLASSIFY_LATER[@]}"; do
+        [ "$item" != "$1" ] || return 0
+    done
+    MONARCHY_CLASSIFY_LATER+=("$1")
 }
 
 monarchy_die() {

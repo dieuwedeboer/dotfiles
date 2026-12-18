@@ -212,7 +212,6 @@ packages_install() {
     local pkg
     local -a missing=() unseen=()
 
-    monarchy_step "pacman packages"
     for pkg in "${PACMAN_PACKAGES[@]}"; do
         pacman -Q "$pkg" &>/dev/null && continue
         if packages_in_sync_db "$pkg"; then
@@ -221,6 +220,11 @@ packages_install() {
             unseen+=("$pkg")
         fi
     done
+    if [ "${#missing[@]}" -eq 0 ] && [ "${#unseen[@]}" -eq 0 ]; then
+        monarchy_step "Installing packages" "up to date"
+    else
+        monarchy_step "Installing packages"
+    fi
     # One unknown name fails the whole transaction, which is how a converting
     # box stops here on strata, linux-omarchy and linux-omarchy-headers.
     # Add the repo those live in, then refuse a partial upgrade before
@@ -251,12 +255,16 @@ packages_install() {
         monarchy_changed_many installed "pacman packages" "${missing[@]}"
     fi
 
-    monarchy_step "AUR packages"
     if command -v paru &> /dev/null; then
         missing=()
         for pkg in "${AUR_PACKAGES[@]}"; do
             paru -Q "$pkg" &> /dev/null || missing+=("$pkg")
         done
+        if [ "${#missing[@]}" -eq 0 ]; then
+            monarchy_step "Building AUR packages" "up to date"
+        else
+            monarchy_step "Building AUR packages"
+        fi
         if [ "${#missing[@]}" -gt 0 ]; then
             # --noprovides: sanoid and sanoid-git both provide sanoid, and
             # --noconfirm does not answer paru's provider menu.
@@ -264,14 +272,19 @@ packages_install() {
             monarchy_changed_many installed "AUR packages" "${missing[@]}"
         fi
     else
+        monarchy_step "Building AUR packages"
         monarchy_warn "paru not found; AUR packages skipped"
     fi
 
-    monarchy_step "unwanted packages"
     local -a unwanted=()
     for pkg in "${UNWANTED_PACKAGES[@]}"; do
         pacman -Q "$pkg" &> /dev/null && unwanted+=("$pkg")
     done
+    if [ "${#unwanted[@]}" -eq 0 ]; then
+        monarchy_step "Removing unwanted packages" "none installed"
+    else
+        monarchy_step "Removing unwanted packages"
+    fi
     if [ "${#unwanted[@]}" -gt 0 ]; then
         local -a keep=()
         for pkg in "${UNWANTED_KEEP_DEPS[@]}"; do
@@ -323,7 +336,7 @@ packages_install_omarchy_aur() {
         monarchy_log "no $MONARCHY_PATH/version; Omarchy AUR packages skipped"
         return 0
     fi
-    monarchy_step "Omarchy AUR packages"
+    monarchy_step "Installing Omarchy's AUR packages"
     local pkg
     local -a missing=()
     for pkg in "${OMARCHY_AUR_PACKAGES[@]}"; do
@@ -380,7 +393,7 @@ packages_strip_omarchy_owned() {
         fi
     done
     if [ "${#remove[@]}" -gt 0 ]; then
-        monarchy_step "packages Omarchy now owns"
+        monarchy_step "Handing packages over to Omarchy"
         if monarchy_sudo pacman -R --noconfirm "${remove[@]}"; then
             monarchy_changed_many removed "packages Omarchy now owns" "${remove[@]}"
         else
@@ -410,7 +423,7 @@ packages_strip_omarchy_owned() {
         fi
     done
     if [ "${#remove[@]}" -gt 0 ]; then
-        monarchy_step "retired household packages"
+        monarchy_step "Removing retired household packages"
         if monarchy_sudo pacman -R --noconfirm "${remove[@]}"; then
             monarchy_changed_many removed "retired household packages" "${remove[@]}"
         else

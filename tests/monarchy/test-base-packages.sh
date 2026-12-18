@@ -26,16 +26,24 @@ MONARCHY_PKG_ALLOW=(sddm)
 
 base() { printf '%s\n' "$@" >"$MONARCHY_SRC/install/omarchy-base.packages"; }
 
-# Rows nobody has listed anywhere are installed, not held.
+# Rows nobody has listed anywhere are installed, not held. The leaves list
+# is what gets installed, so it is what is asserted on.
 base btop disktree-bin linux-firmware sddm limine ufw-docker
-( monarchy_check_packages_deny ) >/dev/null 2>&1 \
-    || fail "held an ordinary new row, or a row already in packages.deny or packages.allow"
+monarchy_hold_unclassified
+leaves=$(monarchy_filtered_packages | paste -sd' ')
+[ "$leaves" = "btop disktree-bin linux-firmware sddm" ] \
+    || fail "ordinary rows: leaves are '$leaves'"
 
+# A brick-path row nobody has read no longer stops the run. It is held back
+# from the leaves until packages.deny or packages.allow names it.
 for row in linux-omarchy greetd grub zfs-utils omarchy tlp snap-pac; do
+    # shellcheck disable=SC2034
+    MONARCHY_PKG_DENY=(plasma-login-manager tldr snapper limine limine-mkinitcpio-hook
+        limine-snapper-sync omarchy-dev omarchy-settings omarchy-settings-dev ufw-docker)
     base btop "$row"
-    if ( monarchy_check_packages_deny ) >/dev/null 2>&1; then
-        fail "installed $row unread; it sits on a brick path"
-    fi
+    monarchy_hold_unclassified
+    leaves=$(monarchy_filtered_packages | paste -sd' ')
+    [ "$leaves" = "btop sddm" ] || fail "installed $row unread; leaves are '$leaves'"
 done
 
 echo "base package tests passed"

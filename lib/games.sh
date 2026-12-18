@@ -656,7 +656,7 @@ games_apply_work() {
 # Nothing later in the run reads /games. An odd layout or a mount that
 # fails is a skip, not a stopped install.
 games_apply() {
-    monarchy_step "shared game library"
+    monarchy_substep "Steam"
     local before=${#MONARCHY_UI_SKIPPED[@]} rc=0
     games_apply_work || rc=$?
     if [ "$rc" -ne 0 ] && [ "${#MONARCHY_UI_SKIPPED[@]}" -eq "$before" ]; then

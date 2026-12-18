@@ -26,16 +26,19 @@ agents_materialize_home() {
 # skills-lock.json, not ~/.agents/.skill-lock.json, so replay `skills add -g`.
 agents_restore_skills() {
     local lock=$HOME/.agents/.skill-lock.json
+    local step="Restoring agent skills"
     if [ ! -f "$lock" ]; then
+        monarchy_step "$step"
         monarchy_skipped "no $lock; skill restore"
         return 0
     fi
     if ! command -v npx >/dev/null 2>&1; then
+        monarchy_step "$step"
         monarchy_skipped "npx not found; skill restore (install node, re-run)"
         return 0
     fi
 
-    monarchy_log "restoring global skills from $lock"
+    monarchy_trace "restoring global skills from $lock"
     # The plan is captured before the loop rather than piped into it. A pipe
     # runs the loop in a subshell, where monarchy_changed appends to a copy of
     # the ledger that dies with it, and the summary loses every restore.
@@ -57,6 +60,14 @@ for source, names in sorted(by_source.items()):
     print(source + "\t" + " ".join(sorted(names)))
 PY
 )
+    local total done=0 out
+    local -a restored=() failed=()
+    total=$(grep -c . <<<"$plan" || true)
+    if [ "${total:-0}" -eq 0 ]; then
+        monarchy_step "$step" "up to date"
+        return 0
+    fi
+    monarchy_step_bar "$step" 0 "$total"
     while IFS= read -r line; do
         [ -n "$line" ] || continue
         source=${line%%$'\t'*}
@@ -64,12 +75,21 @@ PY
         # shellcheck disable=SC2086
         # A skill gone from its source fails the whole add, and under set -e
         # that ended the update before rEFInd, services or ZFS ran.
-        if ! npx --yes skills add "$source" -g -y --skill $names; then
-            monarchy_warn "could not restore skills from $source: $names. Drop any the source no longer has from $lock"
-            continue
+        # Its output is kept back so the bar can redraw in place; the log has
+        # it when an add fails.
+        # The ledger lines wait until the bar is finished, so it redraws on
+        # one line rather than one per source.
+        if ! out=$(npx --yes skills add "$source" -g -y --skill $names 2>&1); then
+            monarchy_trace "$out"
+            failed+=("could not restore skills from $source: $names. Drop any the source no longer has from $lock")
+        else
+            restored+=("restored skills from $source: $names")
         fi
-        monarchy_changed "restored skills from $source: $names"
+        done=$((done + 1))
+        monarchy_step_bar "$step" "$done" "$total"
     done <<<"$plan"
+    for line in "${restored[@]}"; do monarchy_changed "$line"; done
+    for line in "${failed[@]}"; do monarchy_warn "$line"; done
 }
 
 # The agent-browser skill in the lock drives a CLI it does not install. `mise

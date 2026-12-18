@@ -239,7 +239,7 @@ xmcl_ensure_player() {
 }
 
 xmcl_apply() {
-    monarchy_step "shared Minecraft (XMCL)"
+    monarchy_substep "Minecraft (XMCL)" last
     if ! zfs list -H -o name "$(games_dataset)" >/dev/null 2>&1; then
         monarchy_log "no $(games_dataset); shared Minecraft skipped"
         return 0

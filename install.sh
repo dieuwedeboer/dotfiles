@@ -34,7 +34,6 @@ for arg in "$@"; do
             ;;
         --splash-only) MODE=splash ;;
         -y|--yes)
-            OMARCHY_UPDATE_ARGS+=(-y)
             # read by monarchy_update_plugins: -y means do not ask, and a
             # plugin update that is not asked about is not made
             # shellcheck disable=SC2034
@@ -210,6 +209,13 @@ esac
 
 monarchy_banner
 monarchy_sudo_hold
+if [ "$MODE" = update ]; then
+    monarchy_ui_notice "Keep this window open until the update finishes." \
+        "Connect to power or have a full battery."
+else
+    monarchy_ui_notice "Keep this window open until monarchy finishes." \
+        "Connect to power or have a full battery."
+fi
 
 # Whether Omarchy's own update runs this time. The pre phase prepares for it,
 # so both have to agree; they used to be two separate conditions and the pre
@@ -238,12 +244,8 @@ case "$MODE" in
         # top. Dotfiles are front-loaded on purpose: a post-update hook Omarchy
         # fires should find them already linked.
         if [ "$MONARCHY_RUN_OMARCHY_UPDATE" = 1 ]; then
-            # -y is upstream's promise not to ask anything. The Omarchy menu
-            # wrap-execs this with no terminal, and omarchy-update-confirm
-            # would sit there waiting on an answer nobody can give.
-            if ! monarchy_can_prompt; then
-                OMARCHY_UPDATE_ARGS=(-y)
-            fi
+            # monarchy_real_omarchy_update always passes -y, and decides
+            # whether upstream may still ask its later questions.
             # Its status is captured, not allowed to end the run. Six fallible
             # steps sit between the upgrade and the end of that command -- the
             # AUR pass, mise, the orphan sweep -- and any of them failing used
@@ -277,6 +279,6 @@ esac
 
 if [ "$MONARCHY_PROVISIONING" = 1 ]; then
     monarchy_section "Done"
-    printf '  Reboot so SDDM is the greeter. Plasma stays the family default.\n'
-    printf '  The king'"'"'s user defaults to Omarchy. See docs/monarchy-install.md\n'
+    printf '  Reboot to reach the %s login screen. See docs/monarchy-install.md\n' \
+        "$( [ "$(monarchy_display_manager 2>/dev/null)" = greetd ] && echo greetd || echo SDDM )"
 fi

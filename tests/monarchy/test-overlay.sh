@@ -129,22 +129,28 @@ diff -r "$tmp/src-reference" "$MONARCHY_SRC/bin" >/dev/null \
 
 # This replaced "every name must be in an inventory". It is the only thing
 # standing between a renamed brick -- an unclassified binary that drives
-# limine, snapper or pacman.conf -- and the overlay.
+# limine, snapper or pacman.conf -- and the overlay. It no longer stops the
+# run: the binary is held as denied until someone classifies it, so what
+# reaches PATH is the refusing stub, never the binary.
 printf '#!/bin/sh\nlimine-entry-tool --add-kernel "$@"\n' >"$tmp/src/bin/omarchy-something-new"
 chmod +x "$tmp/src/bin/omarchy-something-new"
-if ( monarchy_check_bin_hazards ) >/dev/null 2>&1; then
-    fail "hazard scan passed an unclassified binary that calls limine-entry-tool"
-fi
+monarchy_load_inventories
+monarchy_check_bin_hazards >/dev/null
+monarchy_rebuild_overlay >/dev/null
+cmp -s "$dest/omarchy-something-new" "$LIB/stubs/deny.sh" \
+    || fail "an unclassified binary that calls limine-entry-tool reached the overlay as itself"
+set +e
+"$dest/omarchy-something-new" >/dev/null 2>&1
+st=$?
+set -e
+[ "$st" -eq 2 ] || fail "the held binary exits $st, expected the deny stub's 2"
 rm -f "$tmp/src/bin/omarchy-something-new"
-monarchy_check_bin_hazards || fail "hazard scan failed on a clean tree"
+monarchy_load_inventories
 
 # A wrap, deny or skip for a name omarchy-dev dropped is dead weight that
 # hides a rename, and a rename is how an unclassified hazard gets in. On a
 # tagged release the name may simply not have shipped yet (ADR 0009).
 rm -f "$tmp/src/bin/omarchy-refresh-pacman"
-if ( MONARCHY_OMARCHY_PACKAGE=omarchy-dev monarchy_check_overrides_exist ) >/dev/null 2>&1; then
-    fail "override check passed a denied name that is no longer in omarchy-dev"
-fi
 ( MONARCHY_OMARCHY_PACKAGE=omarchy monarchy_check_overrides_exist ) >/dev/null 2>&1 \
     || fail "override check stopped a tagged release over a name it has not shipped yet"
 

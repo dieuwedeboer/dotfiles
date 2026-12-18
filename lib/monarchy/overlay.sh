@@ -281,26 +281,62 @@ monarchy_prune_stale_overlay_links() {
 # this way.
 MONARCHY_BIN_HAZARD_RE='limine-entry-tool|limine-mkinitcpio|limine-install|limine-snapper|omarchy-refresh-pacman|use_omarchy_pacman_config|pacman-.*\.conf|zroot/ROOT|/etc/pam\.d/zfs-key|snapper -c|snapper create|snapper --csvout'
 
-monarchy_check_bin_hazards() {
-    local src_bin="$MONARCHY_SRC/bin"
-    local f name unclassified=0
-    [ -d "$src_bin" ] || monarchy_die "omarchy package bin/ missing at $src_bin"
+# The names in bin/ that match the hazard pattern and sit in neither bin.deny
+# nor bin.wrap, one per line.
+monarchy_unclassified_bins() {
+    local src_bin="$MONARCHY_SRC/bin" f name
+    [ -d "$src_bin" ] || return 0
+    for f in "$src_bin"/*; do
+        [ -f "$f" ] || continue
+        grep -qE "$MONARCHY_BIN_HAZARD_RE" "$f" 2>/dev/null || continue
+        name=${f##*/}
+        monarchy_in_list "$name" "${MONARCHY_BIN_DENY[@]}" "${MONARCHY_BIN_WRAP[@]}" && continue
+        printf '%s\n' "$name"
+    done
+}
+
+# Unclassified hazards, held for this run as if their deny list named them.
+# Called from monarchy_load_inventories, so every path that reads the lists
+# -- the overlay's stubs, the filtered leaves, the migration rules -- holds
+# them, --only runs included. See monarchy_check_bin_hazards.
+MONARCHY_BIN_HELD=()
+MONARCHY_PKG_HELD=()
+
+monarchy_hold_unclassified() {
+    local name pkg kind list="$MONARCHY_SRC/install/omarchy-base.packages"
+    MONARCHY_BIN_HELD=()
+    MONARCHY_PKG_HELD=()
     while IFS= read -r name; do
         [ -n "$name" ] || continue
-        if monarchy_in_list "$name" "${MONARCHY_BIN_DENY[@]}" \
-            || monarchy_in_list "$name" "${MONARCHY_BIN_WRAP[@]}"; then
-            continue
-        fi
-        echo "bin/$name touches limine, snapper or pacman.conf and is neither denied nor wrapped" >&2
-        unclassified=1
-    done < <(
-        for f in "$src_bin"/*; do
-            [ -f "$f" ] || continue
-            grep -lE "$MONARCHY_BIN_HAZARD_RE" "$f" >/dev/null 2>&1 && basename "$f"
-        done
-    )
-    [ "$unclassified" = 0 ] \
-        || monarchy_die "classify the names above into monarchy/bin.deny or monarchy/bin.wrap"
+        MONARCHY_BIN_HELD+=("$name")
+        MONARCHY_BIN_DENY+=("$name")
+    done < <(monarchy_unclassified_bins)
+    [ -f "$list" ] || return 0
+    # shellcheck source=migrate.sh
+    source "$monarchy_lib_dir/migrate.sh"
+    while read -r pkg; do
+        case "$pkg" in ''|\#*) continue ;; esac
+        monarchy_in_list "$pkg" "${MONARCHY_PKG_DENY[@]}" "${MONARCHY_PKG_ALLOW[@]}" && continue
+        kind=$(monarchy_package_hazard "$pkg")
+        [ -n "$kind" ] || continue
+        MONARCHY_PKG_HELD+=("$pkg ($kind)")
+        MONARCHY_PKG_DENY+=("$pkg")
+    done <"$list"
+}
+
+# An unclassified hazard no longer stops the run. It is held instead, as if
+# bin.deny named it, until a person classifies it: monarchy_hold_unclassified
+# put it in MONARCHY_BIN_DENY when the inventories loaded, so the overlay
+# stubs it, and the migration rules count it, so a migration that calls it
+# is held as well. Classifying is still a human call; this only stops the
+# update being held hostage while it waits for one.
+monarchy_check_bin_hazards() {
+    local name
+    [ -d "$MONARCHY_SRC/bin" ] || monarchy_die "omarchy package bin/ missing at $MONARCHY_SRC/bin"
+    for name in "${MONARCHY_BIN_HELD[@]}"; do
+        monarchy_warn "bin/$name touches limine, snapper or pacman.conf and is unclassified; it is denied until monarchy/bin.deny or bin.wrap names it"
+        monarchy_classify_later "bin/$name"
+    done
     return 0
 }
 
@@ -318,8 +354,8 @@ monarchy_check_overrides_exist() {
     done
     [ -n "$missing" ] || return 0
     if [ "${MONARCHY_OMARCHY_PACKAGE:-omarchy}" = omarchy-dev ]; then
-        echo "overridden names no longer in omarchy-dev:$missing" >&2
-        monarchy_die "drop or reclassify the names above"
+        monarchy_warn "overridden names no longer in omarchy-dev:$missing; drop or reclassify them"
+        return 0
     fi
     monarchy_log "not in this release, kept for newer ones:$missing"
 }
@@ -633,7 +669,7 @@ monarchy_check_launcher_unhides() {
     [ -f "$src" ] || monarchy_die "omarchy package launcher.hides missing"
     for name in "${MONARCHY_LAUNCHER_UNHIDE[@]}"; do
         grep -qx -- "$name" "$src" \
-            || monarchy_die "launcher.unhides $name is not hidden by the omarchy launcher.hides"
+            || monarchy_warn "launcher.unhides $name is no longer hidden by the omarchy launcher.hides; drop the row"
     done
     return 0
 }
