@@ -501,8 +501,8 @@ monarchy_left_alone() {
 }
 
 # Something this run did only takes effect after a reboot. Nothing reboots:
-# the statistics card says so in yellow, above everything else, and the
-# person picks the moment.
+# the statistics card says so in yellow, last, where the eye lands when the
+# run ends, and the person picks the moment.
 monarchy_reboot_needed() {
     local reason=$1 r
     for r in "${MONARCHY_UI_REBOOT[@]}"; do
@@ -567,9 +567,6 @@ monarchy_summary() {
 
 monarchy_summary_body() {
     local elapsed=$((SECONDS - MONARCHY_UI_STARTED)) reason
-    for reason in "${MONARCHY_UI_REBOOT[@]}"; do
-        printf '\n  %sReboot needed: %s%s\n' "$MONARCHY_UI_YELLOW$MONARCHY_UI_BOLD" "$reason" "$MONARCHY_UI_OFF"
-    done
     if [ "${#MONARCHY_UI_CHANGED[@]}" -eq 0 ] \
         && [ "${#MONARCHY_UI_LEFT[@]}" -eq 0 ] \
         && [ "${#MONARCHY_UI_SKIPPED[@]}" -eq 0 ] \
@@ -583,16 +580,6 @@ monarchy_summary_body() {
     monarchy_ui_list "$MONARCHY_UI_YELLOW" Warnings "!" "${MONARCHY_UI_WARNED[@]}"
     monarchy_ui_list "$MONARCHY_UI_RED" Stopped ✗ "${MONARCHY_UI_FAILED[@]}"
 
-    if [ "${#MONARCHY_UI_LEFT[@]}" -gt 0 ]; then
-        printf '\n  %sLeft alone is not a failure: monarchy seeds, it does not\n' "$MONARCHY_UI_DIM"
-        printf '  switch anything back on that was switched off here.%s\n' "$MONARCHY_UI_OFF"
-    fi
-
-    if [ "${#MONARCHY_UI_SKIPPED[@]}" -gt 0 ]; then
-        printf '\n  %sSkipped is a leaf: later steps do not use it.%s\n' \
-            "$MONARCHY_UI_DIM" "$MONARCHY_UI_OFF"
-    fi
-
     if [ "${#MONARCHY_UI_FAILED[@]}" -gt 0 ]; then
         printf '\n  %sStopped partway: later steps did not run.%s\n' "$MONARCHY_UI_RED" "$MONARCHY_UI_OFF"
     fi
@@ -600,4 +587,11 @@ monarchy_summary_body() {
     printf '\n  %s%d steps · %s%s\n' \
         "$MONARCHY_UI_DIM" "$MONARCHY_UI_STEPS" \
         "$(monarchy_ui_duration "$elapsed")" "$MONARCHY_UI_OFF"
+
+    if [ "${#MONARCHY_UI_REBOOT[@]}" -gt 0 ]; then
+        printf '\n'
+        for reason in "${MONARCHY_UI_REBOOT[@]}"; do
+            printf '  %sReboot needed: %s%s\n' "$MONARCHY_UI_YELLOW$MONARCHY_UI_BOLD" "$reason" "$MONARCHY_UI_OFF"
+        done
+    fi
 }

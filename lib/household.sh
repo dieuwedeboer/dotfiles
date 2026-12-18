@@ -155,6 +155,17 @@ household_services() {
         fi
     done
 
+    # CachyOS's kernel-modules-hook keeps the running kernel's modules through
+    # an upgrade and ships this unit, disabled, to move them out at the next
+    # boot. Left off, every replaced kernel stayed in /usr/lib/modules, about
+    # 300 MB each, and depmod kept reading them on every upgrade.
+    unit=linux-modules-cleanup.service
+    if [ -f "/usr/lib/systemd/system/$unit" ] \
+        && ! systemctl is-enabled "$unit" >/dev/null 2>&1; then
+        monarchy_sudo systemctl enable "$unit"
+        monarchy_changed "enabled $unit"
+    fi
+
     if command -v getent >/dev/null 2>&1; then
         if ! getent group docker | grep -q "$USER"; then
             monarchy_sudo usermod -aG docker "$USER"

@@ -180,7 +180,7 @@ zk_check_remove() {
 }
 
 zk_check_initramfs() {
-    local dir kver base img missing=0
+    local dir kver base img list missing=0 unread=0
     for dir in "$ZK_MODULES"/*/; do
         dir=${dir%/}
         kver=${dir##*/}
@@ -191,11 +191,20 @@ zk_check_initramfs() {
         base=$(cat "$dir/pkgbase")
         img="$ZK_BOOT/initramfs-$base.img"
         [ -e "$img" ] || continue
-        if ! grep -qE '(^|/)zfs\.ko' < <(zk_initramfs_list "$img"); then
+        # Images are root's alone. Unread is not empty: saying a kernel cannot
+        # import the pool because the check could not look is a false alarm.
+        if [ ! -r "$img" ] || ! list=$(zk_initramfs_list "$img"); then
+            unread=1
+            continue
+        fi
+        if ! grep -qE '(^|/)zfs\.ko' <<<"$list"; then
             zk_say "WARNING: $img has no zfs module; $base ($kver) cannot import the root pool"
             missing=1
         fi
     done
+    if [ "$unread" = 1 ]; then
+        zk_say "could not read every initramfs; run as root to check them"
+    fi
     if [ "$missing" = 1 ]; then
         if [ -n "$(zk_fallback_kvers)" ]; then
             zk_say "choose another kernel in ZFSBootMenu until this is fixed"

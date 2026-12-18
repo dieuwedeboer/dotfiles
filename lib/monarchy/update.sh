@@ -607,7 +607,8 @@ monarchy_after_omarchy_update() {
     if [ "$boot_verified" = 1 ] && [ -x "$restart" ]; then
         # Never a prompt: the reboot is the person's to take, and a reflexive
         # Enter on upstream's Yes would take it for them. Unattended, upstream
-        # says what needs a reboot and how; the statistics card repeats it.
+        # says what needs a reboot and how; that goes to the log only, and the
+        # statistics card says it once, as its last lines.
         monarchy_step "Checking for a needed reboot"
         local said line
         said=$( export OMARCHY_PATH OMARCHY_UPDATE_UNATTENDED=1
@@ -616,7 +617,7 @@ monarchy_after_omarchy_update() {
             || monarchy_trace "omarchy-update-restart --reboot-only did not complete"
         while IFS= read -r line; do
             [ -n "$line" ] || continue
-            monarchy_log "$line"
+            monarchy_trace "$line"
             monarchy_reboot_needed "${line%%.*}"
         done <<<"$said"
     fi
