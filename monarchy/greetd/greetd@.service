@@ -6,6 +6,8 @@ Description=Greeter daemon on VT %i
 After=systemd-user-sessions.service plymouth-quit-wait.service
 After=getty@tty%i.service
 Conflicts=getty@tty%i.service
+# As 30-monarchy-fallback.conf does for VT 1.
+OnFailure=getty@tty%i.service
 
 [Service]
 Type=simple

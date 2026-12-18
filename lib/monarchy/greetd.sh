@@ -197,6 +197,12 @@ monarchy_enable_greetd_units() {
     if monarchy_install_if_changed 644 "$unit" /etc/systemd/system/greetd@.service; then
         monarchy_changed "installed greetd@.service"
     fi
+    local fallback="$MONARCHY_MISC/greetd/30-monarchy-fallback.conf"
+    [ -f "$fallback" ] || monarchy_die "missing $fallback"
+    monarchy_sudo mkdir -p /etc/systemd/system/greetd.service.d
+    if monarchy_install_if_changed 644 "$fallback" /etc/systemd/system/greetd.service.d/30-monarchy-fallback.conf; then
+        monarchy_changed "installed greetd.service's text-login fallback"
+    fi
     command -v systemctl >/dev/null 2>&1 || return 0
     monarchy_sudo systemctl daemon-reload
     monarchy_sudo systemctl enable --force greetd.service
