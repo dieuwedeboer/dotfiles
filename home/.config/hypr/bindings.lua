@@ -56,11 +56,3 @@ if o.dictation_installed and o.dictation_installed() then
   -- Razer M1 (KEY_MACRO1). Only keyboards with macro keys send it.
   o.bind_hold("code:664", "Start dictation (push-to-talk)", "omarchy-dictation start", "Stop dictation (push-to-talk)", "omarchy-dictation stop")
 end
-
--- BEGIN Sandman lid action override
--- Sandman manages laptop lid-close actions. Omarchy's default lid-close
--- binding locks immediately on lid close, before Sandman can apply Do nothing
--- or Display off, so replace it with monitor/clamshell reconciliation only.
-hl.unbind("switch:on:Lid Switch")
-o.bind("switch:on:Lid Switch", nil, "omarchy-hyprland-monitor-clamshell", { locked = true })
--- END Sandman lid action override
