@@ -205,3 +205,8 @@
 1796583325.sh
 # HP OmniBook 3 16-ct0 (Snapdragon C1) only.
 1796567651.sh
+# Renames the hibernation resume device. Exits unless a Limine resume drop-in
+# or its pending marker exists, and then unless the omarchy_resume hook does;
+# no box has either. omarchy-hibernation-setup, which it would call, exits on
+# omarchy-boot-backend none anyway.
+1792965062.sh

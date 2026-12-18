@@ -15,10 +15,6 @@
 # limine packages, which would then win over CachyOS and the boot stub.
 1791403252.sh
 
-# Renames the hibernation resume device and runs omarchy-hibernation-setup,
-# which bin.deny blocks. It acts only on a Limine resume drop-in and the
-# omarchy_resume mkinitcpio hook, and this host has neither.
-1792965062.sh
 
 # Raises ttm.pages_limit through omarchy-apply-gpu-memory and
 # omarchy-boot-cmdline, both denied: they write Limine or /etc/cmdline.d
