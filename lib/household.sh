@@ -277,6 +277,9 @@ household_refresh() {
     agents_install_tools
 
     if [ "$kind" = omarchy-zfs ]; then
+        # The user unit seeds this on a Monarchy box; without it Sandman
+        # writes its lid override into bindings.lua, which is the checkout.
+        monarchy_seed_sandman_local
         household_services
         household_firewall
         monarchy_step "Applying hardware quirks"
