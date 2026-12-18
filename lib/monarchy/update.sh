@@ -237,7 +237,7 @@ monarchy_settings_check() { monarchy_assert_settings_assets; }
 
 monarchy_settings_apply() {
     monarchy_install_settings
-    monarchy_install_hyprland_mime
+    monarchy_drop_hyprland_mime
     monarchy_run_omarchy_config
 }
 
@@ -311,7 +311,6 @@ monarchy_user_check() {
 monarchy_user_apply() {
     monarchy_setup_user
     monarchy_skip_autologin
-    monarchy_keep_family_mime
 }
 
 # ---- splash: plymouth ---------------------------------------------------

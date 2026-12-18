@@ -446,13 +446,6 @@ monarchy_disable_omarchy_update_guard() {
     return 0
 }
 
-monarchy_keep_family_mime() {
-    if [ -f /usr/share/applications/mimeapps.list ] && grep -q omarchy /usr/share/applications/mimeapps.list 2>/dev/null; then
-        monarchy_die "Omarchy mimeapps landed in /usr/share/applications/mimeapps.list"
-    fi
-    return 0
-}
-
 # --- the seed ledger ------------------------------------------------------
 #
 # Apply seeds. It may turn on a thing that has never been on; it may not turn

@@ -509,7 +509,6 @@ These abort apply or check when the host has drifted. Full clash rows are `docs/
 | `monarchy_skip_os_release_clobber` | Never install a settings package that carries upstream's scriptlet: `omarchy-settings`, `omarchy-settings-dev`, `omarchy-dev`, by exact name. `omarchy` itself is installed on purpose. If `ID` is not `cachyos`, abort. |
 | `monarchy_skip_plymouth_zfs` | Never install AUR `plymouth-zfs`. plymouth-before-zfs only when the keyfile is in FILES. |
 | `monarchy_skip_autologin` | Autologin User empty in leftover plasmalogin and sddm conf. |
-| `monarchy_keep_family_mime` | No Omarchy mimeapps system-wide or in `~/.config/mimeapps.list`. |
 | `monarchy_keep_sddm` | Enable `sddm`, remove `plasma-login-manager`, write `zz-omarchy-sddm.conf`, overlay `Main.qml`. |
 | `monarchy_nvidia_keep_chwd` | Never run Omarchy `nvidia.sh`. Lives in `pacman.sh`. Apply does not call it. |
 
@@ -565,7 +564,7 @@ Switch user is Super+Ctrl+U in both places: the System menu / Hyprland bind (ses
 
 No autologin. ZFS passphrase is at ZBM. User password is at the greeter.
 
-Mime: do not copy Omarchy `mimeapps.list` into `~/.config`. Hyprland takes Files (`folio`) and Omarchy's other defaults from `/usr/local/share/applications/hyprland-mimeapps.list`, which Monarchy installs from upstream's list; the system-wide `/usr/share/applications/mimeapps.list` 4.6 ships is skipped, because Plasma read it too. Plasma was removed on 15 December 2026.
+Mime: Omarchy's default applications come from the `/usr/share/applications/mimeapps.list` the package ships. Monarchy skipped it, and kept a Hyprland-only copy, while Plasma read the same file; Plasma was removed on 15 December 2026 and so was the workaround.
 
 Omarchy uses `/usr/share/xdg-desktop-portal/hyprland-portals.conf` (`default=hyprland;gtk`), selected through `XDG_CURRENT_DESKTOP`.
 

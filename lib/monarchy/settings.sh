@@ -58,7 +58,6 @@ monarchy_assert_settings_assets() {
         etc/limine-entry-tool.d \
         etc/snapper \
         etc/mkinitcpio.conf.d \
-        usr/share/applications/mimeapps.list \
         etc/docker/daemon.json \
         etc/profile.d/omarchy.sh; do
         grep -qx "$rel" "$skip" || monarchy_die "$skip must skip $rel"
@@ -167,17 +166,18 @@ monarchy_enable_user_units() {
     done
 }
 
-# Omarchy's default applications, for Hyprland only. Upstream installs them as
-# /usr/share/applications/mimeapps.list, which Plasma reads too; settings.skip
-# drops that, and this puts the same file where only a session whose
-# XDG_CURRENT_DESKTOP is Hyprland looks. An account's own lists still win.
-monarchy_install_hyprland_mime() {
-    local src="$MONARCHY_SRC/default/applications/mimeapps.list"
-    local dest=/usr/local/share/applications/hyprland-mimeapps.list
-    [ -f "$src" ] || { monarchy_trace "no $src; Hyprland keeps the desktop's defaults"; return 0; }
-    if monarchy_install_if_changed 644 "$src" "$dest"; then
-        monarchy_changed "installed $dest from Omarchy's defaults"
-    else
-        monarchy_trace "$dest already current"
+# Monarchy used to put Omarchy's default applications in a Hyprland-only list,
+# because Plasma read the system-wide one Omarchy ships. Plasma is gone and
+# the package's own list comes through; the Hyprland-only copy would shadow
+# its later changes. Removing a settings.skip row does not rebuild the
+# package by itself, so the copy stays until the package's list is there.
+monarchy_drop_hyprland_mime() {
+    local f=/usr/local/share/applications/hyprland-mimeapps.list
+    [ -e "$f" ] || return 0
+    if [ ! -f /usr/share/applications/mimeapps.list ]; then
+        monarchy_trace "keeping $f until omarchy-settings-monarchy ships mimeapps.list"
+        return 0
     fi
+    monarchy_sudo rm -f "$f"
+    monarchy_changed "removed $f; Omarchy's /usr/share/applications/mimeapps.list applies"
 }
