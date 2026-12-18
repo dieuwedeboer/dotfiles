@@ -7,8 +7,6 @@ omarchy-boot-switch
 omarchy-channel-set
 omarchy-dev-link
 omarchy-dev-unlink
-omarchy-hibernation-remove
-omarchy-hibernation-setup
 omarchy-kernel
 omarchy-provision-hardware
 omarchy-provision-owner
@@ -17,7 +15,6 @@ omarchy-refresh-pacman
 omarchy-region-set
 omarchy-reinstall
 omarchy-reinstall-pkgs
-omarchy-setup-direct-boot
 omarchy-system-factory-reset
 omarchy-system-factory-reset-finish
 omarchy-update-pacman-guard

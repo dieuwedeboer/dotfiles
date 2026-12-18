@@ -11,15 +11,6 @@ monarchy_wrap_stub_for() {
         omarchy-update)
             printf '%s\n' "$monarchy_lib_dir/stubs/wrap-update.sh"
             ;;
-        omarchy-plymouth-set|omarchy-plymouth-reset|omarchy-refresh-plymouth)
-            printf '%s\n' "$monarchy_lib_dir/stubs/wrap-plymouth.sh"
-            ;;
-        omarchy-refresh-sddm)
-            printf '%s\n' "$monarchy_lib_dir/stubs/wrap-sddm.sh"
-            ;;
-        omarchy-keyboard-toprow)
-            printf '%s\n' "$monarchy_lib_dir/stubs/wrap-keyboard-toprow.sh"
-            ;;
         omarchy-disk-speedtest)
             printf '%s\n' "$monarchy_lib_dir/stubs/wrap-disk-speedtest.sh"
             ;;

@@ -4,12 +4,7 @@ omarchy-battery-status
 omarchy-boot-backend
 omarchy-boot-rebuild
 omarchy-disk-speedtest
-omarchy-keyboard-toprow
 omarchy-migrate
-omarchy-plymouth-reset
-omarchy-plymouth-set
-omarchy-refresh-plymouth
-omarchy-refresh-sddm
 omarchy-snapshot
 omarchy-sudo-passwordless
 omarchy-update

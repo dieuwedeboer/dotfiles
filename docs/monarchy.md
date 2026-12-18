@@ -119,9 +119,6 @@ A sparse overlay broke all five silently. The one that mattered was the first: `
 Wraps:
 
 - `omarchy-update` / `omarchy-update-system-pkgs` → `monarchy-update`. The Omarchy menu still calls these names. The command to type is `monarchy-update`.
-- `omarchy-plymouth-set` / `omarchy-plymouth-reset` / `omarchy-refresh-plymouth` → Monarchy splash helpers (`mkinitcpio -P`, no Limine). plymouth-set restyles the greeter overlay.
-- `omarchy-refresh-sddm` → copy the package theme, overlay `Main.qml`
-- `omarchy-keyboard-toprow` → the packaged binary, unchanged. It rebuilds the boot image with `sudo limine-mkinitcpio`, which the `bin.alias` stub in `/usr/local/bin` turns into `mkinitcpio -P`. Wrapped so the hazard guard has a row saying someone checked it.
 - `omarchy-disk-speedtest` → packaged binary behind a `findmnt` shim. It resolves the target directory to a `/dev` node and samples that device's `/sys` counters; on ZFS `findmnt` names the dataset, so the test stops at "Cannot find a disk". The shim answers that one lookup with the pool's single data vdev. Multi-device pools are refused rather than measured one disk short.
 - `omarchy-snapshot` → `zfs-snapshot-pre-update.sh` for `create`; `restore` points at ZFSBootMenu and exits 2. Stock drives snapper and `limine-snapper-restore`, and would exit 127 here because `monarchy-boot-stub` ships no snapper binary. This is the one script `berenddeboer/omarchy` genuinely improved, kept without the fork.
 - `omarchy-version` / `omarchy-version-branch` / `omarchy-version-channel` → Fastfetch About. Version is `pacman -Q omarchy`. Stock does the same, but only when `OMARCHY_PATH` is `/usr/share/omarchy`; against a working prefix it decides it is a dev-link and prints `dev`. `$OMARCHY_PATH/version` is not the answer either: the 4.0.2 package still ships a version file reading `4.0.0.alpha`. Branch exits 1 — there is no branch when you track a package, and Fastfetch omits the line, which is what stock does with no dev-link git branch. Channel is the `[omarchy]` pkg repo.
@@ -368,7 +365,7 @@ lib/monarchy/
   splash.sh              # Omarchy plymouth, plymouth around zfs, retain-splash
   update.sh              # --check, apply, --update
   user.sh
-  stubs/                 # deny, wrap-update, wrap-plymouth, wrap-sddm, …
+  stubs/                 # deny, wrap-update, wrap-snapshot, …
 pkgbuilds/
   monarchy-boot-stub/    # provides limine*/snapper, installs nothing
   omarchy-settings-monarchy/  # official omarchy-settings minus the /etc clobber

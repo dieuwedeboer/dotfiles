@@ -48,8 +48,7 @@ etc/profile.d/omarchy.sh
 # The copy under default/ stays: nothing in 4.6 copies it anywhere.
 usr/share/applications/mimeapps.list
 
-# CachyOS owns zram and the session desktop file is monarchy/omarchy.desktop.
-usr/share/omarchy/default/systemd/zram-generator.conf.d/90-omarchy.conf
+# The session desktop file is monarchy/omarchy.desktop.
 usr/share/omarchy/default/wayland-sessions/omarchy.desktop
 
 # CachyOS owns the docker daemon config.
