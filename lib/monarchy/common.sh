@@ -212,6 +212,7 @@ monarchy_sudo_hold() {
     command -v sudo >/dev/null 2>&1 || return 0
     if ! sudo -n -v 2>/dev/null; then
         monarchy_can_prompt || return 0
+        monarchy_ui_flush
         sudo -v || monarchy_die "sudo is needed for the update"
     fi
     # Detached from the terminal's stdout so a wrapper that waits for EOF
