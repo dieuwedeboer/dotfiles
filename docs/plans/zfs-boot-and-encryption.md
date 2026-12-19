@@ -1,8 +1,8 @@
 # Plan: one ZFS box, encrypted, booted without ZFSBootMenu
 
-- **Status:** started 19 December 2026. Step 1 done (ADR 0018). Step 4 rewritten the same day as the plan for an encrypted root on an omarchy-zfs box. Steps 2 to 5 not started; each needs its own decision before it lands.
+- **Status:** started 19 December 2026. Step 1 done (ADR 0018). Step 3 is mostly upstream's now, and the omarchy-zfs box runs it; boot counting and the Monarchy box are left. Step 4 is the plan for an encrypted root on an omarchy-zfs box. Steps 2, 4 and 5 not started; each needs its own decision before it lands.
 - **Audience:** whoever builds the next box, or moves an existing one
-- **Source:** this repo on 19 December 2026; an omarchy-zfs box (HP ZBook Firefly 14 G8) read the same day: `omarchy-dev` and `omarchy-settings-dev` 4.5.0.zfs.r3147 from `[omarchy-zfs]`, `zfs-dkms` and `zfs-utils` 2.4.4 from `[archzfs]` experimental, Limine 12.10.0, `/usr/share/omarchy/install/config/zfs.sh` and the PAM helpers beside it, `/usr/bin/omarchy-snapshot`, `bootctl status`. After that box moved to 4.6.1.zfs.r4523 and `zfs-utils` 2.4.5 the same day: `/usr/lib/initcpio/install/zfs` and `hooks/zfs`, the running kernel's `/proc/config.gz`, `modinfo zfs`, `zfs-receive(8)`.
+- **Source:** this repo on 19 December 2026; an omarchy-zfs box (HP ZBook Firefly 14 G8) read the same day: `omarchy-dev` and `omarchy-settings-dev` 4.5.0.zfs.r3147 from `[omarchy-zfs]`, `zfs-dkms` and `zfs-utils` 2.4.4 from `[archzfs]` experimental, Limine 12.10.0, `/usr/share/omarchy/install/config/zfs.sh` and the PAM helpers beside it, `/usr/bin/omarchy-snapshot`, `bootctl status`. After that box moved to 4.6.1.zfs.r4523 and `zfs-utils` 2.4.5 the same day: `/usr/lib/initcpio/install/zfs` and `hooks/zfs`, the running kernel's `/proc/config.gz`, `modinfo zfs`, `zfs-receive(8)`. Upstream's `omarchy` and `omarchy-boot-systemd` 4.6.1 from the edge channel, compared with the fork's tree; that box's switch to systemd-boot and `omarchy-boot-secure --check` on it.
 
 ## Where things stand
 
@@ -13,7 +13,7 @@ Two kinds of box, and they disagree on almost everything below the desktop.
 | Base | CachyOS, `[cachyos]` above `[omarchy]` | Arch, `[omarchy-zfs]` above `[omarchy]`, `[archzfs]` |
 | Omarchy | the official package, with `omarchy-settings-monarchy` and the overlay | `berenddeboer/omarchy`, which carries ZFS inside Omarchy; no overlay |
 | Encryption | the whole pool, `/boot` and kernels included; one passphrase in ZFSBootMenu, then a keyfile in the host initramfs | each home on its own, unlocked at login by the account's password (`pam_zfs_key`); root, `/var`, `/tmp`, `/srv` and docker unencrypted |
-| Boot | rEFInd, then ZFSBootMenu, which rolls back to a snapshot from its menu | Limine reading kernels and initramfs from a FAT `/boot`, being replaced by systemd-boot; no rollback from the menu (`omarchy-snapshot restore` says so) |
+| Boot | rEFInd, then ZFSBootMenu, which rolls back to a snapshot from its menu | systemd-boot with UKIs on the ESP since 19 December 2026 (upstream's `omarchy-boot-systemd`, switched from Limine), with ZFS snapshot entries that boot a clone |
 | Kernel | `linux-cachyos` with its packaged ZFS module as fallback, `linux-omarchy` with `zfs-dkms` (ADR 0008) | `linux-omarchy` with `zfs-dkms` only |
 | Snapshots | sanoid, and a pacman hook before every transaction | `omarchy-snapshot`, root and home, five kept |
 
@@ -27,7 +27,7 @@ On 19 December 2026 the omarchy-zfs box that prompted this had one snapshot, fro
 - **An omarchy-zfs box gets the dotfiles and not the overlay.** ADR 0018.
 - **The CachyOS ZFS kernels may be pulled onto an omarchy-zfs box** as its fallback (step 2).
 - **Every box needs a way to full-disk encryption.** An omarchy-zfs box does not have one today (step 4).
-- **systemd-boot is the boot loader on both kinds of box.** Limine is on its way out and nothing below plans for it.
+- **systemd-boot is the boot loader on both kinds of box.** Limine is gone from the omarchy-zfs box, and nothing below plans for it.
 - **Kernels stay in the clear on the ESP, and everything secret happens after them.** The boot loader never touches the pool: it loads a UKI, and the initramfs unlocks and imports the pool. Snapshots and rollback are the initramfs's and the running system's business, so no ZFS-aware boot loader is needed.
 - **Under Secure Boot, the CachyOS kernels are acceptable** where Omarchy has no signed kernel with ZFS. They live alongside the Omarchy kernels, and we sign the UKIs with our own key (step 4, part C).
 - **The fork's ISO installer should offer an encrypted root.** It offers encrypted homes only. Step 4 ends in a proposal to `berenddeboer/omarchy`.
@@ -53,20 +53,24 @@ Still left: having to choose a kernel at the boot menu is a brick by `CONTEXT.md
 
 systemd-boot reads only FAT. That is the change everything else follows from: the kernel and initramfs leave the encrypted pool and sit on the ESP in the clear, as they already do on an omarchy-zfs box.
 
-**What has to hold, in this order:**
+**Upstream has built most of this.** Omarchy 4.6.1's boot stack (`omarchy-boot-systemd`, with `omarchy-boot-sync`, `omarchy-boot-switch` and `omarchy-boot-secure`) is systemd-boot with UKIs, and it handles a ZFS root. The fork carries these commands unchanged: all 14 `omarchy-boot*` commands are identical to upstream's 4.6.1 package. Its one addition is migration `1797574919`, which starts the switch on a ZFS box by itself; upstream leaves it to the owner to run `omarchy-boot-switch`. The omarchy-zfs box this plan started from switched on 19 December 2026: one trial boot through `BootNext`, then the next boot from the firmware's boot order, after which Limine's packages and entry were removed. The first two tries came back up on Limine, as the switch allows for, and a third went through. Nothing had to change in the firmware's setup screen.
 
-1. **No key in an initramfs on the ESP.** Today the host initramfs carries `/etc/zfs/zroot.key` in `FILES`, which is safe only because ZFSBootMenu keeps that image inside the encrypted pool. Written to the ESP, it would hand the pool's key to anyone holding the disk. The key comes out of `FILES`, and the unlock moves into the initramfs (below), before any image lands on the ESP. This is the step whose mistake cannot be taken back: a key that was on a readable disk is spent, and the pool has to be rekeyed (`zfs change-key`).
-2. **Secure Boot with signed UKIs** (`sbctl`, or `ukify` with our own keys), so the image on the ESP cannot be swapped. ZFSBootMenu's encrypted `/boot` gave that for free. Whether each box's firmware takes custom keys is unverified.
-3. **Snapshot rollback without ZBM.** systemd-boot cannot list ZFS snapshots, so the entries have to exist before they are needed:
-   - The pre-update snapshot also keeps the kernel image it booted with on the ESP, and writes one loader entry per kept snapshot. This is the model `limine-snapper-sync` uses for btrfs, with ZFS in its place.
-   - Choosing a snapshot entry boots a **clone** of it, never a `zfs rollback`. An initramfs hook reads something like `monarchy.snapshot=<dataset>@<snap>`, clones the snapshot to a new boot environment if that has not been done yet, and mounts that as root. Making it permanent (`zfs promote`, a new default entry) happens afterwards, from a running desktop, as ZBM does.
-   - Space: host images are 60 to 65 MB (`docs/plans/zbm-ui.md`). A 1 GB ESP holds the current kernel, the fallback and two or three snapshot images. Entries share an image when the kernel has not changed between snapshots.
-   - Open question: a signed UKI ignores the command line the loader passes, so a per-snapshot `monarchy.snapshot=` needs either a signed UKI addon per snapshot (systemd-stub supports these; untested here) or Type #1 entries (kernel and initrd as separate files, outside the UKI's signature).
-4. **Boot counting.** systemd-boot's boot assessment (`+3` tries in the entry name, `systemd-bless-boot` at `boot-complete.target`) falls back by itself to the next good entry after failed boots. Point that at ADR 0008: a `linux-omarchy` whose DKMS build failed falls back to the packaged-module kernel without anyone choosing it. An initramfs that cannot import the pool must end in a reboot, not a waiting emergency shell, or the count never runs down. That is what turns a kernel brick into a slow boot. Limine, which systemd-boot replaces, has no boot counting.
+What upstream's stack does, read from that box:
+
+- **UKIs.** Every initramfs build goes through `omarchy-boot-rebuild`, which stores a boot image under `/var/lib/omarchy/boot` (on the root dataset, on ZFS) and has `omarchy-boot-sync` publish it to the ESP as a UKI. The kernel command line lives in `/etc/kernel/cmdline`.
+- **ZFS snapshot entries, by clone.** `omarchy-snapshot` asks `omarchy-boot-sync zfs-snapshot` for a root snapshot (`@omarchy-boot-<time>`), a writable clone of it (`<pool>/ROOT/omarchy-<time>`), and a frozen UKI whose command line names the clone. Booting the entry boots the clone, never a `zfs rollback`. `omarchy-snapshot restore` then stages and commits the restore from the running system. Snapshots taken before the switch are not offered. This is the design the earlier version of this step asked for, done.
+- **Secure Boot.** `omarchy-boot-secure` enrolls keys, signs systemd-boot and the UKIs, and checks the box first. It refuses a box whose active DKMS modules would not load under lockdown, which is every omarchy-zfs box today (step 4, part C).
+- **An encrypted root.** When the root dataset has an encryption root, `omarchy-boot-sync` adds `disablehooks=plymouth` to the command line, because the ArchZFS hook reads the passphrase from the console and Plymouth would compete for the keystrokes. The prompt works, without a splash.
+
+**What is still ours:**
+
+1. **No key in an initramfs on the ESP.** A Monarchy box's host initramfs carries `/etc/zfs/zroot.key` in `FILES`, which is safe only because ZFSBootMenu keeps that image inside the encrypted pool. Written to the ESP, it would hand the pool's key to anyone holding the disk. The key comes out of `FILES`, and the unlock moves into the initramfs (below), before any image lands on the ESP. This is the step whose mistake cannot be taken back: a key that was on a readable disk is spent, and the pool has to be rekeyed (`zfs change-key`).
+2. **Boot counting.** Upstream's boot code does not use systemd-boot's boot assessment: no tries in the entry names, and no `systemd-bless-boot` wiring was found. Boot assessment (`+3` in the entry name, blessed at `boot-complete.target`) falls back by itself to the next good entry after failed boots. Point that at ADR 0008: a `linux-omarchy` whose DKMS build failed falls back to the packaged-module kernel without anyone choosing it. An initramfs that cannot import the pool must end in a reboot, not a waiting emergency shell, or the count never runs down. That is what turns a kernel brick into a slow boot. It belongs upstream, offered there before it is carried here.
+3. **A Monarchy box on upstream's stack.** Adopting `omarchy-boot-systemd` on a Monarchy box means taking it out of `monarchy/packages.deny`, and `omarchy-boot-switch` and friends out of `monarchy/bin.deny`, once the rest of this plan reaches that kind of box. Its ZFSBootMenu layout (encrypted `/boot` inside the pool, rEFInd) is not what `omarchy-boot-switch` expects to start from; how it gets there is unplanned.
 
 **Unlock in the initramfs.** ZFS native encryption gets nothing from `systemd-cryptenroll`, which is LUKS-only. Three ways, to decide by testing:
 
-- **A passphrase prompt.** Simplest. It has to reach the screen through Omarchy's splash, which already draws a password field for LUKS. The busybox `zfs` hook prompts on the console behind Plymouth (the reason `plymouth-zfs` is refused today). Either a key provider asks through the splash (step 4, part A), or the prompt goes through `systemd-ask-password` in a systemd initramfs.
+- **A passphrase prompt.** Simplest, and working today: upstream drops Plymouth from an encrypted root's command line so the busybox `zfs` hook's console prompt can be typed into. What is missing is the splash; a key provider that asks through it is step 4, part A.
 - **A TPM2-sealed key.** The pool's key encrypted with `systemd-creds --with-key=tpm2`, optionally with a PIN, decrypted in the initramfs and given to `zfs load-key`. zfs-utils 2.4.5 packages this as a key provider for the busybox hook (step 4, part A).
 - **LUKS under the pool.** `systemd-cryptenroll` with TPM2, FIDO2 and recovery keys all work. The cost is ZFS native encryption: per-dataset keys (and so `pam_zfs_key` homes) and raw `zfs send -w` backups that stay encrypted.
 
@@ -75,7 +79,7 @@ Recommendation, still to be decided: native encryption, unlocked by TPM2 with a 
 **Considered:**
 
 - **A hard fork of ZFSBootMenu.** It keeps encrypted `/boot` and the menu rollback, and makes this repo the maintainer of a boot loader, alone, from now on.
-- **Limine.** What Omarchy and the fork ship today. No boot counting, so a failed kernel still needs someone at the menu. Dropped on 19 December 2026.
+- **Limine.** What Omarchy and the fork shipped until 4.6. No boot counting, so a failed kernel still needs someone at the menu. Dropped on 19 December 2026; upstream's own stack has moved off it too.
 
 ### 4. An encrypted root on an omarchy-zfs box
 
@@ -99,7 +103,9 @@ zroot/data/home/<account>    unchanged: its own encryption root, unlocked at log
 
 zfs-utils 2.4.5's initramfs hook already prompts for the passphrase of the root's encryption root (`zfs load-key` in a loop, in the busybox initramfs). It also sources key providers from `/etc/zfs/initramfs-tools-load-key.d/` before it prompts, copies them into the image, and ships one: `tpm2-systemd-creds`, which decrypts a `systemd-creds` TPM2 credential (`FILES+=(/etc/zfs/zfs-key.creds)`) and feeds it to `zfs load-key`. It works without mkinitcpio's systemd hook. TPM2 unlock is therefore a packaged path now, not our own glue as step 3 assumed.
 
-What is not solved: **the prompt behind the splash.** The hook asks on the console, and `plymouth`, or the fork's `omarchy-splash`, covers the console. Neither is known to pass a ZFS prompt through (unverified either way). The fix belongs in a key provider: one that asks through the splash (`plymouth ask-for-password --command="zfs load-key -L prompt $ENCRYPTIONROOT"`, or whatever `omarchy-splash` offers for its LUKS field), and fails, so the hook falls back to its console prompt, when there is no splash. Test it in a VM before this box depends on it. Until it works, leave `splash` off the kernel command line.
+**The prompt works, without a splash.** The hook asks on the console, which `plymouth`, or the fork's `omarchy-splash`, would cover. Upstream's `omarchy-boot-sync` deals with that already: when the root dataset has an encryption root, it adds `disablehooks=plymouth` to the UKI's command line (step 3). The passphrase is typed at a plain console.
+
+What is left is cosmetic, and belongs upstream: a key provider that asks through the splash (`plymouth ask-for-password --command="zfs load-key -L prompt $ENCRYPTIONROOT"`, or whatever `omarchy-splash` offers for its LUKS field), and fails when there is no splash, so the hook falls back to the console. With it, `omarchy-boot-sync` could stop disabling Plymouth. Test it in a VM before any box depends on it.
 
 A provider must never read a key file from the image. An initramfs on the ESP is readable by anyone holding the disk (step 3, point 1).
 
@@ -127,20 +133,22 @@ An existing dataset cannot be encrypted in place. Two ways:
    ```
 
 4. From a live USB with ZFS, so that nothing writes to the root meanwhile, import the pool, load the key, take a second snapshot of each and send it incrementally (`send -R -I @enc1 …@enc2`, received with `-F -u -x encryption`). Only the minutes since step 3 travel.
-5. Still on the USB: set `canmount=off` on every old dataset. Received datasets keep their mountpoints, so two would claim `/var` at the next boot. Set `bootfs=zroot/enc/ROOT/default`. Chroot into the new root, set `root=ZFS=zroot/enc/ROOT/default` in `/etc/kernel/cmdline` (systemd-boot reads the command line from the UKI), and rebuild the UKIs.
-6. Boot, type the passphrase, then log in, which unlocks the home as before. Check that `zfs get encryptionroot` names `zroot/enc` for everything mounted except the home.
+5. Still on the USB: set `canmount=off` on every old dataset. Received datasets keep their mountpoints, so two would claim `/var` at the next boot. Set `bootfs=zroot/enc/ROOT/default`. Chroot into the new root, set `root=ZFS=zroot/enc/ROOT/default` in `/etc/kernel/cmdline` (systemd-boot reads the command line from the UKI), and rebuild the boot images with `omarchy-boot-rebuild`. The boot store under `/var/lib/omarchy/boot` names the old root (`zfs_root=` in its `state`), and snapshot clones are made beside it, so check how `omarchy-boot-sync` takes a new root dataset before doing this; unverified.
+6. Boot, type the passphrase at the console (upstream turns Plymouth off for an encrypted root), then log in, which unlocks the home as before. Check that `zfs get encryptionroot` names `zroot/enc` for everything mounted except the home.
 7. Keep the old datasets for a week, then destroy them and run `zpool trim zroot`.
 
 #### C. Secure Boot, and what blocks it
 
 The kernel decides this one, not the boot loader. `linux-omarchy` is built with `CONFIG_LOCK_DOWN_IN_EFI_SECURE_BOOT=y`. As soon as Secure Boot is on, the kernel locks itself down and loads only modules signed by a key it trusts: its own build key, or `certs/omarchy-modules.pem`, which Omarchy builds in for the modules it ships as kernel variants (`linux-omarchy-xpadneo`, `-nvidia-open`, `-openrazer`). The DKMS `zfs.ko` is signed by a key generated on the box (`/var/lib/dkms/mok.key`, "DKMS module signing key"). The kernel does not trust it: `CONFIG_INTEGRITY_MACHINE_KEYRING` is off, so not even a MOK enrolled through shim would count.
 
-**Turning Secure Boot on today leaves a kernel that cannot load ZFS, which is a brick.** Before it is turned on, the ZFS module has to come signed by a key the kernel trusts. Decided, in this order:
+**Confirmed on 19 December 2026:** after the switch to systemd-boot, Omarchy's own `omarchy-boot-secure --check` refused to set up Secure Boot on this box. It checks for this and stops: "Active DKMS modules (%s) cannot load under lockdown=integrity". Secure Boot does not work on an omarchy-zfs box with `linux-omarchy` and `zfs-dkms`.
+
+**Forcing Secure Boot on (by hand, past that check) leaves a kernel that cannot load ZFS, which is a brick.** Before it is turned on, the ZFS module has to come signed by a key the kernel trusts. Decided, in this order:
 
 1. **A signed Omarchy kernel with ZFS**, if one exists: a `linux-omarchy-zfs` variant built and signed the way Omarchy builds its other module variants. None exists on 19 December 2026. It is part of the proposal (part E).
 2. **Otherwise, the CachyOS kernel with its packaged ZFS module**, installed alongside `linux-omarchy` as in step 2. `linux-cachyos-zfs` is built alongside its kernel, so it should be signed with that kernel's build key. Unverified: run `modinfo -F signer zfs` against the CachyOS module on a Monarchy box. Also unverified: whether that kernel locks down under Secure Boot at all; if it does not, it boots anyway, but with lockdown off.
 
-In both cases we sign the UKIs with our own key (`sbctl`), never the kernels' vendors' keys. The firmware trusts our key, and each kernel trusts the key its own modules were signed with.
+In both cases the UKIs are signed with the box's Secure Boot keys (`omarchy-boot-secure`, below), never the kernels' vendors' keys. The firmware trusts those, and each kernel trusts the key its own modules were signed with.
 
 **Which UKIs get signed is itself a guard.** A `linux-omarchy` UKI with an unsigned DKMS `zfs.ko` boots, locks down, and cannot import the pool. Left unsigned, the firmware refuses it, systemd-boot moves to the next entry, and boot counting (step 3) keeps that from becoming a loop. So under Secure Boot the build signs only the UKIs whose ZFS module the kernel will accept, and the default entry is the first of those: the CachyOS kernel until a signed Omarchy one exists. `linux-omarchy` stays installed for the day Secure Boot is off, or a signed variant arrives.
 
@@ -150,8 +158,8 @@ Then, in order:
 
 1. Set a firmware administrator password. Without one, anyone can switch Secure Boot off.
 2. Put the firmware in setup mode. Whether the ZBook Firefly 14 G8's firmware takes custom keys is unverified, though HP's business firmware generally does.
-3. `sbctl create-keys`, then `sbctl enroll-keys -m`. `-m` keeps Microsoft's keys, which option ROMs and firmware updates may still need.
-4. Have the UKI build sign systemd-boot and the UKIs that pass the guard above (`sbctl` signs through its pacman hook and `kernel-install`). Before rebooting, confirm that `sbctl verify` shows those signed, and that the default entry is one of them.
+3. Run `omarchy-boot-secure`, which enrolls Omarchy's keys next to Microsoft's (`sbctl enroll-keys --append`) and signs systemd-boot and the UKIs. Its check has to pass first, which is the point of the signed kernel above. Whether it signs only some kernels' UKIs, as the guard above needs while `linux-omarchy` stays installed with an unsigned DKMS module, is unverified. If it signs every UKI, the CachyOS route needs `linux-omarchy`'s UKI kept out of Secure Boot some other way, or that kernel removed.
+4. Before rebooting, confirm with `omarchy-boot-secure --check` and `sbctl verify` that systemd-boot and the default entry are signed.
 5. Turn Secure Boot on. `bootctl status` should say enabled, and `/sys/kernel/security/lockdown` should read `[integrity]`.
 
 #### D. TPM2 unlock, after Secure Boot
