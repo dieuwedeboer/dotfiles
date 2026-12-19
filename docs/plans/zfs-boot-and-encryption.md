@@ -29,7 +29,7 @@ On 19 December 2026 the omarchy-zfs box that prompted this had one snapshot, fro
 - **Every box needs a way to full-disk encryption.** An omarchy-zfs box does not have one today (step 4).
 - **systemd-boot is the boot loader on both kinds of box.** Limine is gone from the omarchy-zfs box, and nothing below plans for it.
 - **rEFInd and ZFSBootMenu become optional, per machine.** Once a Monarchy box boots systemd-boot, neither is needed. Whether a box keeps either is that box's choice, and nothing in this repo depends on them. The ESP estimate in step 3 assumes both are gone.
-- **Kernels stay in the clear on the ESP, and everything secret happens after them.** The boot loader never touches the pool: it loads a UKI, and the initramfs unlocks and imports the pool. Snapshots and rollback are the initramfs's and the running system's business, so no ZFS-aware boot loader is needed.
+- **Kernels stay in the clear on the ESP, and everything secret happens after them.** The boot loader never touches the pool: it loads a UKI, and the initramfs unlocks and imports the pool. Snapshots and rollback are the initramfs's and the running system's business, so no ZFS-aware boot loader is needed. The kernels go on the ESP itself, which is kept as small as it can be: no XBOOTLDR partition, and no kernels in the pool (step 3, Considered).
 - **Under Secure Boot, the CachyOS kernels are acceptable** where Omarchy has no signed kernel with ZFS. They live alongside the Omarchy kernels, and we sign the UKIs with our own key (step 4, part C).
 - **The fork's ISO installer should offer an encrypted root.** It offers encrypted homes only. Step 4 ends in a proposal to `berenddeboer/omarchy`.
 
@@ -104,6 +104,8 @@ Recommendation, still to be decided: native encryption, unlocked by the typed pa
 **Considered:**
 
 - **A hard fork of ZFSBootMenu.** It keeps encrypted `/boot` and the menu rollback, and makes this repo the maintainer of a boot loader, alone, from now on.
+- **Kernels on a plaintext ZFS dataset, with only systemd-boot on the ESP.** No less secure than kernels on the ESP. But systemd-boot reads kernels only from the ESP or an XBOOTLDR partition, through the firmware's FAT support. Reading a pool would take a UEFI ZFS driver in `/EFI/systemd/drivers/`. The one known is efifs, which reuses GRUB's read-only ZFS code. It brings GRUB's limits: the pool held back with `compatibility=grub2`, or a separate boot pool; no encrypted datasets; the pool's partition carrying XBOOTLDR's type; and a driver to sign under Secure Boot. None of that was tried. The alternative is a ZFS-aware loader (ZFSBootMenu, GRUB), which puts the pool back in the boot path. A plaintext dataset also cannot sit under an encrypted parent, as far as is known (unverified), so on a Monarchy box, whose encryption root is the pool's top dataset, it would mean rebuilding the pool. Rejected on 19 December 2026 for its complexity.
+- **An XBOOTLDR partition for the kernels.** Supported by systemd-boot and by upstream's `omarchy-boot-sync`, and kept in reserve if the ESP runs out. Still a fixed-size FAT partition, so it adds a partition and gains nothing over a larger ESP.
 - **Limine.** What Omarchy and the fork shipped until 4.6. No boot counting, so a failed kernel still needs someone at the menu. Dropped on 19 December 2026; upstream's own stack has moved off it too.
 
 ### 4. An encrypted root on an omarchy-zfs box
