@@ -38,7 +38,8 @@ set -e
 #
 # =========================================================================
 # Lessons learned (dead ends) — DO NOT REDO, see leads at the bottom of
-# each block before touching this box again.
+# each block before touching this box again. Current plan and what to
+# check next: docs/plans/bonw9-hardware.md.
 # =========================================================================
 #
 # (A) Raw EC writes for fan duty / fan mode.
@@ -87,6 +88,20 @@ set -e
 #         Linux; the canonical fix on those is usually BIOS/EC
 #         firmware update. Check whether System76 published an EC
 #         update for bonw9 that addresses it.
+#     Solved 2026-12-19 through tuxedo_io instead. Before suspend,
+#     tccd-sleep stops tccd, and tccd hands the fans to the EC's
+#     automatic mode on exit; automatic mode is what runs them flat out
+#     in S3. A system-sleep hook (fans-sleep, installed below) then
+#     writes a manual duty with W_CL_FANSPEED, and the EC holds it
+#     through S3 at 25%, quieter but audible. 0 does not hold: the EC
+#     ran the fans well above 25% instead. tuxedo_io allows only 0 or
+#     25% and up (12.5-25% is raised to 25%). Per fan, the EC takes 0
+#     for the GPU fans but not the CPU fan, so the hook sets CPU 25%,
+#     GPUs 0. tccd restarts on resume and takes the fans back. EC
+#     command 0x99 on 0x66/0x62 (tuxedo-fan-control's route) sets duties
+#     below 25%, but a CPU duty of 5% that way ran the fans flat out in
+#     S3 too. Firmware options and the full results:
+#     docs/plans/bonw9-hardware.md.
 #
 # (C) Disable nvidia-suspend / nvidia-resume / nvidia-hibernate
 #     systemd services + modprobe.d override of
@@ -130,6 +145,24 @@ set -e
 #         this hardware if nvidia-suspend.service is enabled. Do not
 #         re-enable both — they're independent bugs that interact
 #         badly.
+#     Confirmed from the journal (2026-12-19, three boots in
+#     November, driver 580.x on 6.18.52-cachyos-lts):
+#       - nvidia-suspend.service writes "suspend" to
+#         /proc/driver/nvidia/suspend and the kernel oopses: NULL
+#         dereference at nv_kthread_q_flush in nvidia_uvm, called from
+#         uvm_suspend <- nv_uvm_suspend <- nv_procfs_write_suspend.
+#         nvidia-sleep.sh dies with irqs disabled.
+#       - With the procfs step crashed (or the services disabled), the
+#         kernel's own suspend fails: nv_pmops_suspend returns -5
+#         because PreserveVideoMemoryAllocations=1 is set. The deep
+#         attempt aborts, systemd-sleep retries s2idle, and that one
+#         never comes back: the fans-at-100%, black-screen state.
+#       - So nvidia_uvm is the culprit, as the bisect lead above
+#         suspected. Next: test suspend on the newer driver, then with
+#         nvidia_uvm unloaded before nvidia-suspend.service.
+#     2026-12-19: on driver 580.196.11 (linux-omarchy 7.3.8-4) one
+#     suspend to S3 and back worked, both nvidia units succeeding, no
+#     oops. See docs/plans/bonw9-hardware.md before changing anything.
 #
 # (D) Screen brightness — NOT SOFTWARE-CONTROLLABLE on bonw9.
 #     The Clevo EC firmware drives the LVDS backlight PWM pin directly
@@ -146,7 +179,8 @@ set -e
 #         + CONFIG_IO_STRICT_DEVMEM=y. Even if accessible, the EC
 #         likely owns the PWM pin directly.
 #       - NVIDIA driver nvidia_0 "raw" backlight: registers but
-#         doesn't reach the panel (EC owns the PWM).
+#         doesn't reach the panel (EC owns the PWM). Re-tested
+#         2026-12-19 with brightnessctl -d nvidia_0 set 20%: no dimming.
 #       - No ACPI events from Fn brightness keys — EC handles them
 #         in firmware.
 #     Why it failed: hardware, not software. The EC and the panel
@@ -175,6 +209,15 @@ set -e
 #     Lead for next time: run `sudo acpi_listen` during a wake from
 #     suspend. If a `cdrom` eject event appears, add a udev rule
 #     under /etc/udev/rules.d/ to swallow the spurious event.
+#     Reproduced 2026-12-19 on the first working S3 resume. The drive
+#     is a TSSTcorp SN-208FB on ata3. The journal shows ata3's link
+#     coming back up at resume and nothing else: no eject ioctl, no
+#     udisks call, no DISK_EJECT_REQUEST. So the tray likely opens in the
+#     drive or EC on power restore, below anything udev sees. A second
+#     resume the same day, recorded with `udevadm monitor --udev
+#     --kernel --property`, confirmed it: no DISK_EJECT_REQUEST, only
+#     synthetic change events on sr0. Not fixable in software; leave
+#     the drive empty or pull it from its bay.
 # =========================================================================
 
 HW_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -235,6 +278,44 @@ else
 fi
 
 # -------------------------------------------------------------------------
+# Quiet fans in S3. tccd-sleep stops tccd before suspend, which hands the
+# fans to the EC's automatic mode, and that runs them at full speed all
+# night. The sleep hook sets the CPU fan to 25% and the GPU fans to 0
+# through tuxedo_io after that; the EC holds it through S3. The CPU fan at
+# 0 does not hold (tested 2026-12-19, see (B)).
+# -------------------------------------------------------------------------
+FANS_SLEEP_HOOK=/usr/lib/systemd/system-sleep/bonw9-fans
+if ! cmp -s "$HW_DIR/fans-sleep" "$FANS_SLEEP_HOOK"; then
+    sudo install -Dm755 "$HW_DIR/fans-sleep" "$FANS_SLEEP_HOOK"
+    echo "  fans now held at 25% while suspended"
+else
+    say "  suspend fan hook already installed"
+fi
+
+# -------------------------------------------------------------------------
+# nvidia_0 backlight. nvidia-modeset registers it on its own, and it never
+# reaches the panel (D). systemd-backlight cannot restore a value to it and
+# failed on every boot and resume, so its one instance is masked.
+# /etc/modprobe.d/nvidia-backlight.conf (NVreg_EnableBacklightHandler=1) was
+# a hand-placed attempt at this; the 580 driver ignores it as an unknown
+# parameter, so it goes without an initramfs rebuild.
+# -------------------------------------------------------------------------
+NV_BACKLIGHT_UNIT='systemd-backlight@backlight:nvidia_0.service'
+NV_BACKLIGHT_CONF=/etc/modprobe.d/nvidia-backlight.conf
+if [ "$(cat "$NV_BACKLIGHT_CONF" 2>/dev/null)" = "options nvidia NVreg_EnableBacklightHandler=1" ]; then
+    sudo rm -f "$NV_BACKLIGHT_CONF"
+    echo "  removed $NV_BACKLIGHT_CONF (an option the driver ignores)"
+fi
+if [ "$(systemctl is-enabled "$NV_BACKLIGHT_UNIT" 2>/dev/null)" != masked ]; then
+    sudo systemctl mask "$NV_BACKLIGHT_UNIT"
+    sudo systemctl reset-failed "$NV_BACKLIGHT_UNIT" 2>/dev/null || true
+    sudo rm -f /var/lib/systemd/backlight/pci-0000:01:00.0:backlight:nvidia_0
+    echo "  masked $NV_BACKLIGHT_UNIT (it can never restore a brightness)"
+else
+    say "  $NV_BACKLIGHT_UNIT already masked"
+fi
+
+# -------------------------------------------------------------------------
 # TCC profile + keyboard backlight persistence (see header for why these
 # edits are done manually instead of via the TCC GUI dbus API).
 #
@@ -276,9 +357,9 @@ if [ -r /sys/class/leds/rgb:kbd_backlight/multi_intensity ]; then
     read -r KBD_RED KBD_GREEN KBD_BLUE < /sys/class/leds/rgb:kbd_backlight/multi_intensity
     KBD_STATE="{\"mode\":0,\"brightness\":${KBD_BRIGHTNESS},\"red\":${KBD_RED:-0},\"green\":${KBD_GREEN:-0},\"blue\":${KBD_BLUE:-0}}"
     LIVE_KBD="[${KBD_STATE},${KBD_STATE},${KBD_STATE}]"
-    DISK_KBD=$(sudo jq -c '.keyboardBacklightStates // empty' "$TCC_SETTINGS" 2>/dev/null)
+    DISK_KBD=$(sudo jq -c '.keyboardStates // empty' "$TCC_SETTINGS" 2>/dev/null)
     if [ "$LIVE_KBD" != "$DISK_KBD" ]; then
-        new_settings=$(sudo jq ".keyboardBacklightStates = $LIVE_KBD" "$TCC_SETTINGS")
+        new_settings=$(sudo jq ".keyboardStates = $LIVE_KBD" "$TCC_SETTINGS")
     else
         say "  Keyboard backlight states already in sync"
     fi

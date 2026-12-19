@@ -1,0 +1,18 @@
+#!/bin/sh
+# bonw9: CPU fan at 25% and GPU fans off through S3. In automatic mode the EC runs them
+# at full speed while the machine sleeps; a manual duty set through tuxedo_io
+# holds instead. tccd-sleep.service has already stopped tccd, which hands the
+# fans to automatic mode, by the time this runs. tccd starts again after
+# resume and takes the fans back with its own curve.
+[ "$1" = pre ] || exit 0
+[ "$2" = suspend ] || exit 0
+[ -c /dev/tuxedo_io ] || exit 0
+/usr/bin/python3 -I -c '
+import fcntl, struct
+W_CL_FANSPEED = 0x4008EE10
+cpu, gpu1, gpu2 = 64, 0, 0
+with open("/dev/tuxedo_io", "rb") as f:
+    fcntl.ioctl(f, W_CL_FANSPEED, struct.pack("i", cpu | gpu1 << 8 | gpu2 << 16))
+' && logger -t bonw9-fans "cpu fan 25%, gpu fans off for suspend" \
+  || logger -t bonw9-fans "could not set the fans for suspend"
+exit 0
