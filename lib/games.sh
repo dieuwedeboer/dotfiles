@@ -49,6 +49,7 @@ GAMES_WATCH_BIN=${GAMES_WATCH_BIN:-/usr/local/lib/monarchy/steam-watch}
 GAMES_WATCH_UNIT=monarchy-steam-watch
 GAMES_AGENT_BIN=${GAMES_AGENT_BIN:-/usr/local/lib/monarchy/steam-agent}
 GAMES_GUIDE=${GAMES_GUIDE:-/usr/local/share/monarchy/steam-library.md}
+GAMES_PORT_GENERATOR=${GAMES_PORT_GENERATOR:-/etc/systemd/user-environment-generators/60-monarchy-steam-port}
 
 games_dataset() {
     printf '%s/games\n' "${MONARCHY_ROOT_DATASET%%/*}"
@@ -632,10 +633,35 @@ games_ensure_sharing() {
     [ -z "$out" ] || monarchy_changed "$out"
 }
 
+# Every Steam client listens on 127.0.0.1:57343, and a game connects there to
+# reach its Steam. The first Steam on the box gets the port, so a game from
+# any later Steam runs as the first one's account, or fails to reach Steam if
+# that account may not play it (ValveSoftware/steam-for-linux#13914). Each
+# account gets its own port instead, 20000 plus its uid, below the ephemeral
+# range so nothing else takes it first. A uid too high for that keeps 57343.
+# ADR 0019.
+games_port_generator() {
+    cat <<'EOF'
+#!/bin/sh
+# monarchy: each account's Steam on its own port (ADR 0019)
+uid=$(id -u)
+[ "$uid" -ge 1000 ] && [ "$uid" -le 12767 ] || exit 0
+echo "steam_master_ipc_name_override=127.0.0.1:$((20000 + uid))"
+EOF
+}
+
+# Not tied to the shared library: two people's Steam on one box is enough.
+games_ensure_steam_port() {
+    games_port_generator | games_install 755 "$GAMES_PORT_GENERATOR" \
+        && monarchy_changed "installed $GAMES_PORT_GENERATOR; each account's Steam takes its own port at their next login"
+    return 0
+}
+
 games_apply_work() {
     # 2 is "no pool", and that path has already recorded its skip. Any other
     # non-zero is a real failure the caller turns into one skip line.
     local rc=0
+    games_ensure_steam_port
     games_ensure_dataset || rc=$?
     [ "$rc" -ne 2 ] || return 0
     [ "$rc" -eq 0 ] || return "$rc"

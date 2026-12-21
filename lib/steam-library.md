@@ -14,7 +14,8 @@ reads this first.
 - Install records (`appmanifest_<id>.acf`), Proton prefixes and saves stay in
   each player's own home. Records are copied between players through
   `/games/steam/records` by the `monarchy-steam-records` user unit.
-- Several players' Steam may run at once. Files keep whichever player wrote
+- Several players' Steam may run at once. Each listens on its own port (ADR
+  0019), so a game reaches the Steam it was launched from. Files keep whichever player wrote
   them as owner; what matters is that the `games` group can write them. Steam
   writes files without group write, so the root timer
   `monarchy-steam-groupwrite.timer` gives it back every two minutes.
@@ -26,6 +27,20 @@ reads this first.
 
 ## What usually goes wrong
 
+- **A game reached another player's Steam.** Each player's Steam should
+  listen on its own port, `127.0.0.1:<20000 + uid>`, set at login (ADR 0019).
+  When it does not, the first Steam on the box holds `127.0.0.1:57343` and
+  every player's games connect to it. Signs: the game runs as the other
+  player's account, or hangs at launch and quits with
+  `Unable to init Steam API: ConnectToGlobalUser failed` in its own log (Path
+  of Exile 2 writes `logs/Client.txt` in its game folder), whatever the
+  Proton version. Check `printenv steam_master_ipc_name_override` in a
+  terminal and `ss -tlne` for which ports each uid's Steam holds. If the
+  variable is missing, the player has not logged in again since it was set
+  up: logging out and in fixes it. If it is set and Steam still holds 57343,
+  Steam has stopped honouring it: stop and explain this for whoever
+  administers this machine. This agent may not close another player's
+  Steam.
 - **An update hit files another player's Steam wrote moments earlier**,
   before the timer gave them group write. Signs: `Access Denied`,
   `Missing file permissions`, `errno: 13`, `Permission denied` or
