@@ -1,0 +1,37 @@
+#!/usr/bin/env fish
+
+set sounds (path resolve (status dirname)/../sounds)
+
+function pick --argument-names pool last
+    set -l choices (path filter -t link -- $pool/*.mp3; path filter -t file -- $pool/*.mp3)
+    set -l fresh
+    for c in $choices
+        test "$c" = "$last"; or set -a fresh $c
+    end
+    test (count $fresh) -gt 0; or set fresh $choices
+    test (count $fresh) -gt 0; or return 1
+    echo $fresh[(random 1 (count $fresh))]
+end
+
+function shuffle --argument-names name
+    set -l pool $sounds/$name
+    set -l target $sounds/$name.mp3
+    set -l last_var last_$name
+    set -l next (pick $pool $$last_var); or return
+    set -g $last_var $next
+    set -l tmp $sounds/.$name.mp3.tmp
+    cp -L $next $tmp; and mv -f $tmp $target
+end
+
+for name in done request
+    shuffle $name
+end
+
+inotifywait -m -q -e close_nowrite --format %f $sounds | while read -l file
+    switch $file
+        case done.mp3
+            shuffle done
+        case request.mp3
+            shuffle request
+    end
+end

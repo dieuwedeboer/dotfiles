@@ -1,0 +1,14 @@
+[Unit]
+Description=Pick a new herdr done and request sound after each one plays
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionPathIsDirectory=%h/.config/herdr/sounds/done
+ConditionPathIsDirectory=%h/.config/herdr/sounds/request
+
+[Service]
+ExecStart=%h/.config/herdr/bin/herdr-sound-shuffle
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

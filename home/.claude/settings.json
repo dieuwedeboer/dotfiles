@@ -7,7 +7,7 @@
   "permissions": {
     "defaultMode": "auto"
   },
-  "model": "opus[1m]",
+  "model": "opus",
   "theme": "auto",
   "enabledPlugins": {
     "php-lsp@claude-plugins-official": true
