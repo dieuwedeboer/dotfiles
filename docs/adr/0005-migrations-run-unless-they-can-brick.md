@@ -45,8 +45,9 @@ The check is keywords, not judgement. That keeps it fast enough to run on every
 click, and every hold comes with the reason it matched. Classifying the hold is
 reading one script, done once and recorded in git with its reason.
 
-Two migrations are denied today: the `linux-omarchy` kernel install, and
-moving `[omarchy]` above CachyOS. Each row says why.
+Two migrations were denied when this was written: the `linux-omarchy` kernel
+install, and moving `[omarchy]` above CachyOS. The second moved to the allow
+list with ADR 0007. Each row says why.
 
 ## Shims, not stubs
 

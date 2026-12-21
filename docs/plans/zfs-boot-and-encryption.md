@@ -10,7 +10,7 @@ Two kinds of box, and they disagree on almost everything below the desktop.
 
 | | Monarchy box | omarchy-zfs box |
 |---|---|---|
-| Base | CachyOS, `[cachyos]` above `[omarchy]` | Arch, `[omarchy-zfs]` above `[omarchy]`, `[archzfs]` |
+| Base | CachyOS, `[omarchy]` above `[cachyos]` (ADR 0007) | Arch, `[omarchy-zfs]` above `[omarchy]`, `[archzfs]` |
 | Omarchy | the official package, with `omarchy-settings-monarchy` and the overlay | `berenddeboer/omarchy`, which carries ZFS inside Omarchy; no overlay |
 | Encryption | the whole pool, `/boot` and kernels included; one passphrase in ZFSBootMenu, then a keyfile in the host initramfs | each home on its own, unlocked at login by the account's password (`pam_zfs_key`); root, `/var`, `/tmp`, `/srv` and docker unencrypted |
 | Boot | rEFInd, then ZFSBootMenu, which rolls back to a snapshot from its menu | systemd-boot with UKIs on the ESP since 19 December 2026 (upstream's `omarchy-boot-systemd`, switched from Limine), with ZFS snapshot entries that boot a clone |

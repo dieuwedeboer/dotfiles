@@ -55,7 +55,7 @@ flowchart TB
     Pkgs["pacman -S omarchy<br/>+ monarchy-boot-stub<br/>+ omarchy-settings-monarchy"]
     Work["OMARCHY_PATH=/usr/local/share/omarchy<br/>symlinks into /usr/share/omarchy + overlay bin/"]
     Conf["/etc/omarchy.conf"]
-    Repo["[omarchy] after CachyOS<br/>SigLevel Required DatabaseOptional"]
+    Repo["[omarchy] above CachyOS<br/>SigLevel Required DatabaseOptional"]
     Bridge --> Pkgs
     Bridge --> Work
     Bridge --> Conf
@@ -68,7 +68,7 @@ flowchart TB
 
 Three layers:
 
-1. Official `[omarchy]` appended after CachyOS. Pacman first-match keeps `hyprland`, `quickshell`, `linux`, and `zfs-utils` on CachyOS. Names that exist only in Omarchy (`omarchy-nvim`, `omarchy-keyring`, `omacalc`, …) come from `[omarchy]`.
+1. Official `[omarchy]` placed above every other repository (ADR 0007). Pacman first-match takes `hyprland`, `quickshell`, `claude-code` and every other name `[omarchy]` carries from Omarchy. The kernels, `zfs-utils`, `linux-cachyos-zfs` and `chwd` are not in `[omarchy]`, so they still come from CachyOS.
 2. The locked Omarchy package, plus a working prefix of symlinks into the tree it owns. Same idea as `omarchy-dev-link`, without a git checkout.
 3. Two local packages, not a blacklist. `omarchy` or `omarchy-dev` is installed; the packaging unit replaces one with the other when the lock changes, since they conflict. `omarchy-settings` and `omarchy-settings-dev` are replaced by `omarchy-settings-monarchy`, built from whichever of the two goes with the locked package and providing both names; `limine*` and `snapper` are satisfied by `monarchy-boot-stub`. `omarchy-dev`, `omarchy-settings` and `omarchy-settings-dev` stay in `packages.deny`, which only filters the `omarchy-base.packages` leaves.
 
@@ -171,7 +171,7 @@ Server = https://pkgs.omarchy.org/edge/$arch
 # END monarchy-omarchy
 ```
 
-The path is the box's channel, and `monarchy_load_channel` reads it back from here. To move a box, name the target once: `MONARCHY_OMARCHY_PACKAGE=… MONARCHY_OMARCHY_CHANNEL=… ./install.sh --only=pacman`, then `MONARCHY_OMARCHY_PACKAGE=… monarchy-update` (ADR 0009). CachyOS does not Include drop-ins, so this lives in `pacman.conf` itself. First edit takes `/etc/pacman.conf.monarchy.bak`. `monarchy_preserve_pacman_conf` aborts if `[cachyos]` / `[cachyos-v3]` do not precede `[omarchy]`, or if the CachyOS/Arch mirrorlist Includes are gone.
+The path is the box's channel, and `monarchy_load_channel` reads it back from here. To move a box, name the target once: `MONARCHY_OMARCHY_PACKAGE=… MONARCHY_OMARCHY_CHANNEL=… ./install.sh --only=pacman`, then `MONARCHY_OMARCHY_PACKAGE=… monarchy-update` (ADR 0009). CachyOS does not Include drop-ins, so this lives in `pacman.conf` itself. First edit takes `/etc/pacman.conf.monarchy.bak`. `monarchy_add_omarchy_repo` puts the block above every other repository and moves it there on a box that has it lower. `monarchy_preserve_pacman_conf` aborts if `[cachyos]` / `[cachyos-v3]` are missing, or if the CachyOS/Arch mirrorlist Includes are gone.
 
 `monarchy_install_packages` reads `install/omarchy-base.packages` from the package tree, subtracts `monarchy/packages.deny`, `pacman -S --needed --noconfirm`, writes `/var/lib/monarchy/packages.installed`. Do not install from `omarchy-other.packages`. Hardware stays CachyOS `chwd` plus `hardware/`.
 
@@ -496,8 +496,8 @@ These abort apply or check when the host has drifted. Full clash rows are `docs/
 | Function | What it does |
 | --- | --- |
 | `monarchy_assert_zfs_layout` | `/` is ZFS and `zpcachyos/ROOT/cos/root` (or `$MONARCHY_ROOT_DATASET`). Refuse Btrfs/ext4. Refuse `zroot/ROOT/default`. |
-| `monarchy_preserve_pacman_conf` | CachyOS repos stay above `[omarchy]`. Mirrorlist Includes still exist. Never copy Omarchy `pacman-*.conf`. |
-| `monarchy_add_omarchy_repo` | Recv+lsign key once. Marker-block append. `omarchy-keyring`. `pacman -Sy`. |
+| `monarchy_preserve_pacman_conf` | CachyOS repos are still present. Mirrorlist Includes still exist. Never copy Omarchy `pacman-*.conf`. |
+| `monarchy_add_omarchy_repo` | Recv+lsign key once. Marker block above every other repository. `omarchy-keyring`. `pacman -Sy`. |
 | `monarchy_refuse_archzfs` | Fail if `[archzfs]` appears. |
 | `monarchy_refuse_omarchy_zfs_repo` | Fail if `[omarchy-zfs]` is present. |
 | `monarchy_require_fallback_kernel` | One installed kernel has a ZFS module owned by a package, not built by DKMS. Any kernel may be the running one. ADR 0008. |
@@ -617,7 +617,7 @@ ZFS datasets do not change: `zpcachyos/ROOT/cos/{root,home,varcache,varlog}`. Po
 | `cachy-update` / `pacman -Syu` | CachyOS kernel, ZFS modules, already-installed leaf packages | Be aborted by omarchy-update-guard. Swap kernel. Drop `[cachyos*]`. Replace mirrorlist. |
 | `monarchy-update` | Rebuild the two local packages, `pacman -S omarchy`, hazard scan, overlay rebuild, filtered leaf packages, user/session/splash | Call `omarchy-refresh-pacman`. Unfiltered `-Syyuu`. Apply past an unclassified hazard in `bin/` or `migrations/`. |
 
-Channel: `[omarchy]` **stable**, for the packages and the desktop alike — they can no longer differ. Hyprland stays on CachyOS first-match; do not pull it from `[omarchy]` to "catch up." Quickshell is the exception, from 4.6: the shell's QML needs Omarchy's patched build, so `monarchy/packages.from-omarchy` names it and `monarchy_take_from_omarchy` installs `omarchy/quickshell` once no upgrade is pending.
+Channel: `[omarchy]` **stable**, for the packages and the desktop alike — they can no longer differ. Hyprland, Quickshell and everything else `[omarchy]` carries come from `[omarchy]` first-match (ADR 0007).
 
 Root: on a desktop a run asks once, in Omarchy's polkit dialog, and `monarchy-root` holds it for the run behind a `sudo` shim first on `PATH`; AUR builds and the boot check after them get a dialog per command. A TTY, SSH or a box before its first `privilege` unit uses `sudo`. ADR 0015.
 

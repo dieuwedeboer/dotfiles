@@ -567,39 +567,5 @@ monarchy_build_packages() {
     monarchy_ensure_settings_pkg
     monarchy_mask_omarchy_update_guard
     monarchy_ensure_omarchy_pkg
-    monarchy_take_from_omarchy
 }
 
-# monarchy/packages.from-omarchy. Only once nothing is pending: installing
-# one package against a refreshed DB is the partial upgrade
-# monarchy_refuse_partial_upgrade exists for, and Quickshell is built against
-# one exact Qt. On an update that is the second pass, after omarchy-update's
-# -Syu. A later -Syu leaves the package where it is, because [omarchy]'s
-# build of an upstream version sorts above CachyOS's release of it; when
-# CachyOS moves to a newer upstream version, the next pass puts [omarchy]'s
-# back.
-monarchy_take_from_omarchy() {
-    local list="$MONARCHY_MISC/packages.from-omarchy" pkg want have pending
-    [ -f "$list" ] || return 0
-    while IFS= read -r pkg; do
-        want=$(pacman -Sp --print-format %v "omarchy/$pkg" 2>/dev/null || true)
-        if [ -z "$want" ]; then
-            monarchy_warn "omarchy/$pkg is not on the $MONARCHY_OMARCHY_CHANNEL channel; keeping what is installed"
-            continue
-        fi
-        have=$(pacman -Q "$pkg" 2>/dev/null | awk '{ print $2 }')
-        if [ "$have" = "$want" ]; then
-            monarchy_trace "$pkg $have is [omarchy]'s build"
-            continue
-        fi
-        pending=$(monarchy_pending_upgrades | grep -c . || true)
-        if [ "${pending:-0}" -gt 0 ]; then
-            monarchy_trace "$pkg $want from [omarchy] waits for the $pending pending upgrades"
-            continue
-        fi
-        monarchy_log "pacman -S omarchy/$pkg"
-        monarchy_sudo pacman -S --noconfirm "omarchy/$pkg" \
-            || monarchy_die "pacman -S omarchy/$pkg failed"
-        monarchy_changed "$pkg $want from [omarchy] (was ${have:-not installed})"
-    done < <(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$list")
-}

@@ -31,7 +31,7 @@ Source: the official `omarchy` package from `[omarchy]` stable (428 `bin/` names
 | Discord | Omarchy webapp `.desktop`. Not the Flathub client |
 | Zoom | Omarchy webapp `.desktop` (`zoommtg://`). AUR `zoom` is stripped after apply |
 | Chrome | `omarchy-install-browser chrome` (AUR `google-chrome` plus flags, theme, copy-url). Not a bare paru install |
-| Cursor | `omarchy-pkg-add cursor-bin` (CachyOS first-match) and `omarchy-pkg-add cursor-cli` (`/usr/bin/cursor-agent`). Not AUR `cursor-bin` or `curl https://cursor.com/install` |
+| Cursor | `omarchy-pkg-add cursor-bin` (`[omarchy]` first-match) and `omarchy-pkg-add cursor-cli` (`/usr/bin/cursor-agent`). Not AUR `cursor-bin` or `curl https://cursor.com/install` |
 | Signal | `omarchy-pkg-add signal-desktop`. Same extra package, Omarchy installer owns it |
 | pipx | Retired. `uv` is in the household set. Strip `python-pipx` after apply. Leave leftover `~/.local/share/pipx/venvs` |
 | Emacs | `emacs-wayland` + [omarchy-emacs-theme](https://github.com/berenddeboer/omarchy-emacs-theme) (Quattro `themed/` + `theme-set.d`). Live config is `~/.config/emacs/`, linked from the dotfiles. `~/.emacs.d` is moved aside. Stock `emacs` and `omarchy-emacs` are uninstalled |
@@ -44,7 +44,7 @@ Source: the official `omarchy` package from `[omarchy]` stable (428 `bin/` names
 | `gliff` | Install. Remote desktop over SSH; inert until used |
 | Migrations in general | Run, unless one cannot run without a brick risk (ADR 0005). `migrations.deny` and `migrations.allow` hold the reviewed ones, each with its reason |
 | Migration `1789325478.sh` installs `linux-omarchy` | Deny. It ends on `limine-entry-tool`, which this host lacks, so it can never complete. The kernel itself is wanted and comes from `PACMAN_PACKAGES` (ADR 0008) |
-| Migration `1791403252.sh` moves `[omarchy]` above every other repo, then runs a full upgrade | Deny. `[omarchy]` stays after CachyOS (`monarchy_preserve_pacman_conf`); its packages would otherwise shadow CachyOS builds |
+| Migration `1791403252.sh` moves `[omarchy]` above every other repo, then runs a full upgrade | Allow. The `pacman` unit already puts `[omarchy]` first (ADR 0007), so the move is a no-op |
 | Omarchy's Limine command-line fixes, `initramfs_async=0` and `systemd.tty.term.console=dumb` | Taken, on `org.zfsbootmenu:commandline` (`lib/zbm/boot.sh`), since `settings.skip` drops the Limine drop-ins that carry them upstream |
 | NVIDIA 580xx-dkms vs `chwd` | Never run Omarchy `nvidia.sh` |
 | `tuxedo-drivers-nocompatcheck-dkms` | Deny the package and the script |

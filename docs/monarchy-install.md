@@ -54,8 +54,8 @@ If Hyprland fails, boot a `pre-update-*` snapshot from ZFSBootMenu, keep `/var/l
 - Build `monarchy-boot-stub` and `omarchy-settings-monarchy`, then `pacman -S omarchy` (owns `/usr/share/omarchy`)
 - Working prefix `/usr/local/share/omarchy` (data symlinks + overlay `bin/`)
 - `/etc/omarchy.conf`
-- Recv and locally sign Omarchy packaging key `40DFB630FF42BCFFB047046CF0134EE680CAC571` (prompts once. Later runs skip). Append `[omarchy]` after CachyOS repos (`SigLevel = Required DatabaseOptional`) and install `omarchy-keyring`
-- Install filtered leaf packages (`omarchy-base.packages` minus `packages.deny`). Hyprland and Quickshell come from CachyOS first-match
+- Recv and locally sign Omarchy packaging key `40DFB630FF42BCFFB047046CF0134EE680CAC571` (prompts once. Later runs skip). Put `[omarchy]` above every other repository (ADR 0007; `SigLevel = Required DatabaseOptional`) and install `omarchy-keyring`
+- Install filtered leaf packages (`omarchy-base.packages` minus `packages.deny`). Hyprland and Quickshell come from `[omarchy]` first-match
 - Register `/usr/share/wayland-sessions/omarchy.desktop` (`TryExec=uwsm`, `DesktopNames=Hyprland`). Exec is the real `uwsm start … hyprland.desktop` once that file exists, otherwise the session probe
 - Install `/usr/share/uwsm/env.d/10-monarchy` (stock 10-omarchy with the working-prefix bootstrap + mise) and Hyprland portal defaults if missing
 - Install omarchy-settings files (`etc/` drop-ins, user systemd units, fontconfig, icons) minus `monarchy/settings.skip`. Enable cups/avahi/docker.socket/oomd when the units exist. Seed chromium native hosts, gnome-keyring, gtk theme, and user units
@@ -130,7 +130,7 @@ After reboot:
 1. Greeter shows Omarchy, and no Plasma session.
 2. Your user can start Omarchy. Hyprland + Quickshell come up. Ghostty is the terminal.
 3. Log out. A family account starts Omarchy too.
-4. `grep '^\[omarchy\]' -n /etc/pacman.conf` is after `[cachyos]`. `/etc/os-release` still `ID=cachyos`.
+4. `grep '^\[omarchy\]' -n /etc/pacman.conf` is the first repository, before `[cachyos-v3]`. `/etc/os-release` still `ID=cachyos`.
 5. `omarchy-refresh-pacman` prints `monarchy: blocked` and exits 2.
 6. `pacman -Q sddm` succeeds. `systemctl is-enabled sddm` is enabled. `pacman -Q plasma-login-manager` fails. `/etc/sddm.conf.d/zz-omarchy-sddm.conf` sorts after leftover `kde_settings.conf` and sets `Current=omarchy`. Greeter `Main.qml` is the multi-user overlay on stock Unlock (`#1a1b26`) unless Style > Unlock has already restyled plymouth. Drop `background.jpg` in `monarchy/sddm/` to layer a wallpaper on that greeter.
 7. `/etc/pam.d/omarchy-lock-password` exists. Super+Ctrl+L locks the Omarchy session.

@@ -62,3 +62,9 @@ login. Two things changed:
   version in `/var/lib/monarchy/titlebars-unloadable`, and skips reinstalling
   it while `[omarchy]` still serves that version. Floating windows go without
   titlebars until the next build.
+
+## Since [omarchy] moved first
+
+Since 22 December 2026 `[omarchy]` comes before CachyOS (ADR 0007), so
+Hyprland and the plugin both come from `[omarchy]` and agree. The hold is normally empty. It stays for the case in
+the section above: a library under Hyprland that only CachyOS carries.

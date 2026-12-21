@@ -10,10 +10,6 @@
 # installs it with zfs-dkms, beside the linux-cachyos fallback.
 1789325478.sh
 
-# Moves [omarchy] above every other repository and runs a full upgrade.
-# [omarchy] carries quickshell, nvidia dkms builds, kernels and the real
-# limine packages, which would then win over CachyOS and the boot stub.
-1791403252.sh
 
 
 

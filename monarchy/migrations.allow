@@ -221,3 +221,9 @@
 1794855305.sh
 1795354093.sh
 1796559010.sh
+
+# Moves [omarchy] above every other repository, then runs a full upgrade.
+# The pacman unit already puts it there (ADR 0007), so the move finds nothing
+# to do. The boot stub still provides the limine names, which pacman
+# upgrades by name, so the real limine packages do not come in.
+1791403252.sh

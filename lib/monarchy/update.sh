@@ -150,7 +150,7 @@ monarchy_guards_check() {
 
 monarchy_guards_apply() { :; }
 
-# ---- pacman: CachyOS first, [omarchy] after ------------------------------
+# ---- pacman: [omarchy] first, CachyOS after ------------------------------
 
 monarchy_pacman_check() {
     monarchy_preserve_pacman_conf

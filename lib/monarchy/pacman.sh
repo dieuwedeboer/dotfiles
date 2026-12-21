@@ -11,13 +11,6 @@ monarchy_preserve_pacman_conf() {
     grep -q '^\[cachyos\]' "$conf" || monarchy_die "$conf has no [cachyos] section"
     grep -q '^\[cachyos-v3\]' "$conf" || monarchy_die "$conf has no [cachyos-v3] section"
 
-    local omarchy_line cachy_line
-    omarchy_line=$(grep -n '^\[omarchy\]' "$conf" | head -1 | cut -d: -f1)
-    cachy_line=$(grep -n '^\[cachyos\]' "$conf" | head -1 | cut -d: -f1)
-    if [ -n "$omarchy_line" ] && [ -n "$cachy_line" ] && [ "$omarchy_line" -lt "$cachy_line" ]; then
-        monarchy_die "[omarchy] appears before [cachyos] in $conf"
-    fi
-
     local inc
     for inc in /etc/pacman.d/cachyos-v3-mirrorlist /etc/pacman.d/cachyos-mirrorlist /etc/pacman.d/mirrorlist; do
         [ -f "$inc" ] || monarchy_die "missing mirrorlist $inc"
@@ -194,30 +187,39 @@ $end
 EOF
     )
 
+    # First of all repositories, where Omarchy's own migration 1791403252
+    # puts it (ADR 0007). pacman takes a name from the first repo that has
+    # it, so CachyOS and Arch supply only what [omarchy] does not carry.
     local tmp
     tmp=$(mktemp)
-    if grep -q "^$begin\$" "$conf"; then
-        awk -v b="$begin" -v e="$end" '
-            $0==b { skip=1; next }
-            $0==e { skip=0; next }
-            !skip { print }
-        ' "$conf" >"$tmp"
+    awk -v b="$begin" -v e="$end" -v block="$block" '
+        $0==b { skip=1; next }
+        $0==e { skip=0; drop_blank=1; next }
+        skip { next }
+        drop_blank && /^[[:space:]]*$/ { drop_blank=0; next }
+        { drop_blank=0 }
+        !placed && /^[[:space:]]*\[/ && $0 !~ /^[[:space:]]*\[options\]/ {
+            print block; print ""; placed=1
+        }
+        { print }
+        END { if (!placed) { print ""; print block } }
+    ' "$conf" >"$tmp"
+    if cmp -s "$tmp" "$conf"; then
+        rm -f "$tmp"
+        monarchy_trace "[omarchy] marker block already first"
     else
-        cp "$conf" "$tmp"
+        monarchy_sudo install -m 644 "$tmp" "$conf"
+        rm -f "$tmp"
+        monarchy_log "placed [omarchy] marker block above every other repository"
     fi
-    printf '\n%s\n' "$block" >>"$tmp"
-    monarchy_sudo install -m 644 "$tmp" "$conf"
-    rm -f "$tmp"
     monarchy_preserve_pacman_conf
-    monarchy_log "appended [omarchy] marker block"
     monarchy_install_omarchy_keyring
 }
 
-# omarchy-hyprland-titlebars is built against one exact Hyprland. Stock Omarchy
-# keeps the two in step by taking Hyprland from its own Arch snapshot; this
-# box takes it from CachyOS, which runs ahead. So Hyprland is held while
-# [omarchy]'s plugin pins a version CachyOS no longer offers, and released as
-# soon as they agree again.
+# omarchy-hyprland-titlebars is built against one exact Hyprland. With
+# [omarchy] first, Hyprland comes from [omarchy] too and the two agree, so the
+# hold is normally empty. It still catches a library under Hyprland that only
+# CachyOS carries moving ahead of what the plugin links (ADR 0007, ADR 0012).
 MONARCHY_HOLD_BEGIN='# BEGIN monarchy-hold'
 MONARCHY_HOLD_END='# END monarchy-hold'
 MONARCHY_TITLEBARS_SO=${MONARCHY_TITLEBARS_SO:-/usr/lib/omarchy-hyprland-titlebars/titlebars.so}
