@@ -363,6 +363,7 @@ lib/monarchy/
   settings.sh            # omarchy-settings file tree minus settings.skip
   sddm.sh                # enable sddm, remove PLM, overlay greeter QML
   sddm-resume.sh         # greeter asks this before sddm.login()
+  greeter-vt.sh          # /usr/local/bin/monarchy-greeter-vt: greeter back on Ctrl+Alt+F1
   session-probe.sh       # Exec= fallback if hyprland.desktop is missing
   portals.sh
   splash.sh              # Omarchy plymouth, plymouth around zfs, retain-splash
@@ -558,7 +559,7 @@ sequenceDiagram
 
 Family members see the Omarchy terminal-style greeter with their name on screen. Tab if the last user was someone else. A monarchy apply puts `Current=omarchy` back.
 
-Switch user is Super+Ctrl+U in both places: the System menu / Hyprland bind (session unlocked) and the Omarchy lock screen (family, no password). Both run `/usr/local/bin/monarchy-switch-user`, which takes `ext-session-lock` if the session is unlocked, waits until it is held, then calls SDDM `Seat.SwitchToGreeter`. Do not `sddm.login()` for a user who already has a Wayland session. That starts a second compositor and has hard-crashed this machine. The greeter asks `monarchy-sddm-resume` first (localhost Image GET). A hit `loginctl activate`s the existing session and leaves the greeter up. Miss falls through to `sddm.login()` for a fresh user. `--check` fails if the lock QML or `system.lock` menu hunk no longer matches the clone.
+Switch user is Super+Ctrl+U in both places: the System menu / Hyprland bind (session unlocked) and the Omarchy lock screen (family, no password). Both run `/usr/local/bin/monarchy-switch-user`, which takes `ext-session-lock` if the session is unlocked, waits until it is held, then calls SDDM `Seat.SwitchToGreeter`. Do not `sddm.login()` for a user who already has a Wayland session. That starts a second compositor and has hard-crashed this machine. The greeter asks `monarchy-sddm-resume` first (localhost Image GET). A hit `loginctl activate`s the existing session and leaves the greeter up. Miss falls through to `sddm.login()` for a fresh user. Ctrl+Alt+F1 is only a VT switch and never asks SDDM for a greeter, so once somebody has logged in it used to land on a black tty1. `monarchy-greeter-vt` watches the active VT and calls `SwitchToGreeter` when tty1 is reached with no greeter session on it. `--check` fails if the lock QML or `system.lock` menu hunk no longer matches the clone.
 
 No autologin. ZFS passphrase is at ZBM. User password is at the greeter.
 
@@ -599,6 +600,7 @@ ZFS datasets do not change: `zpcachyos/ROOT/cos/{root,home,varcache,varlog}`. Po
 | `/etc/pacman.d/hooks/00-omarchy-update-guard.hook` | empty file. Masks Omarchy's AbortOnFail upgrade guard. |
 | `/usr/local/bin/omarchy-*` | allow symlinks, wraps, and deny stubs |
 | `/usr/local/bin/monarchy-switch-user` | lock if needed, then return to SDDM |
+| `/usr/local/bin/monarchy-greeter-vt`, `monarchy-greeter-vt.service` | asks SDDM for a greeter when Ctrl+Alt+F1 lands on tty1 and finds none |
 | `/usr/local/bin/monarchy-update` | symlink to `install.sh`. Bare run is `--update` |
 | `/etc/systemd/logind.conf.d/10-monarchy-ignore-power-button.conf` | `HandlePowerKey=ignore`. A Bluetooth headset KEY_POWER has shut a host down. Shutdown is the System menu. |
 | `/usr/share/uwsm/env.d/10-monarchy` | working-prefix bootstrap + mise |

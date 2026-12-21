@@ -1,0 +1,13 @@
+[Unit]
+Description=Monarchy greeter on Ctrl+Alt+F1
+After=sddm.service
+BindsTo=sddm.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/monarchy-greeter-vt
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=sddm.service

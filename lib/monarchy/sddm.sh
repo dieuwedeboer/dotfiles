@@ -109,6 +109,9 @@ monarchy_assert_sddm_assets() {
     [ -f "$monarchy_lib_dir/sddm-resume.sh" ] || monarchy_die "missing sddm-resume.sh"
     [ -f "$MONARCHY_MISC/sddm/monarchy-sddm-resume.service" ] \
         || monarchy_die "missing monarchy-sddm-resume.service"
+    [ -f "$monarchy_lib_dir/greeter-vt.sh" ] || monarchy_die "missing greeter-vt.sh"
+    [ -f "$MONARCHY_MISC/sddm/monarchy-greeter-vt.service" ] \
+        || monarchy_die "missing monarchy-greeter-vt.service"
     grep -q '127.0.0.1:17621/resume' "$qml" || monarchy_die "$qml missing resume URL"
     if ! LC_ALL=C awk -v n="$(basename "$conf")" 'BEGIN { exit !(n > "kde_settings.conf") }'; then
         monarchy_die "$conf must sort after kde_settings.conf (use zz-, not 99-)"
@@ -370,9 +373,37 @@ monarchy_install_sddm_resume() {
     monarchy_log "installed monarchy-sddm-resume"
 }
 
+# Ctrl+Alt+F1 after the first login reaches a VT whose greeter has gone.
+# The watcher asks SDDM for a new one; see greeter-vt.sh.
+monarchy_install_greeter_vt() {
+    local src="$monarchy_lib_dir/greeter-vt.sh"
+    local unit="$MONARCHY_MISC/sddm/monarchy-greeter-vt.service"
+    local changed=0
+    [ -f "$src" ] || monarchy_die "missing $src"
+    [ -f "$unit" ] || monarchy_die "missing $unit"
+    monarchy_install_if_changed 755 "$src" /usr/local/bin/monarchy-greeter-vt && changed=1
+    monarchy_install_if_changed 644 "$unit" /etc/systemd/system/monarchy-greeter-vt.service && changed=1
+    if command -v systemctl >/dev/null 2>&1; then
+        if [ "$changed" = 1 ]; then
+            monarchy_sudo systemctl daemon-reload
+            monarchy_sudo systemctl enable monarchy-greeter-vt.service
+            monarchy_sudo systemctl restart monarchy-greeter-vt.service
+        elif ! systemctl is-active --quiet monarchy-greeter-vt.service; then
+            monarchy_sudo systemctl enable --now monarchy-greeter-vt.service
+            changed=1
+        fi
+    fi
+    if [ "$changed" = 1 ]; then
+        monarchy_changed "installed monarchy-greeter-vt (greeter on Ctrl+Alt+F1)"
+    else
+        monarchy_trace "monarchy-greeter-vt already current"
+    fi
+}
+
 monarchy_keep_sddm() {
     monarchy_assert_sddm_assets
     monarchy_install_sddm_resume
+    monarchy_install_greeter_vt
     if ! monarchy_pkg_installed sddm; then
         if [ "${MONARCHY_NO_PACKAGES:-0}" = 1 ]; then
             monarchy_die "sddm is not installed; run without --no-packages"
