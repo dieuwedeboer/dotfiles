@@ -145,6 +145,10 @@ o.window("^gamescope$", { idle_inhibit = "always" })
 -- Proton and Wine games report the Windows executable as their class.
 o.window("\\.exe$", { idle_inhibit = "fullscreen" })
 
+-- The SSH passphrase prompt is a small dialog, but its window does not say so
+-- and Hyprland would tile it.
+o.window("^lxqt-openssh-askpass$", { float = true, center = true })
+
 -- Local video players. Browsers hold their own inhibitor during playback.
 o.window("^(mpv|vlc)$", { idle_inhibit = "fullscreen" })
 
