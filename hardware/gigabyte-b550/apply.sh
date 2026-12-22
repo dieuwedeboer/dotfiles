@@ -50,6 +50,20 @@ if command -v systemctl &> /dev/null; then
     fi
 fi
 
+# CoolerControl waits startup_delay seconds (2 by default) before it looks for
+# hardware, for sensor drivers that load late, and multi-user.target waits for
+# it. it87 loads from modules-load.d well before it starts, so the wait buys
+# nothing. Nothing here is a liquidctl device and liquidctl is not installed,
+# so its probe only logs an error at every boot. The daemon writes this file
+# back when it stops, so it is edited with the daemon stopped.
+CC_CONF="/etc/coolercontrol/config.toml"
+if [ -f "$CC_CONF" ] && grep -qE '^(startup_delay = [1-9]|liquidctl_integration = true)' "$CC_CONF"; then
+    sudo systemctl stop coolercontrold
+    sudo sed -i -E 's/^startup_delay = [0-9]+$/startup_delay = 0/; s/^liquidctl_integration = true$/liquidctl_integration = false/' "$CC_CONF"
+    sudo systemctl start coolercontrold
+    echo "  CoolerControl starts without a delay and without liquidctl"
+fi
+
 # Mainline it87 does not know this board's ITE IT8689E SuperIO chip, so fan RPM
 # and temperature readings never reach userspace. Out-of-tree it87-dkms-git adds
 # support, and ignore_resource_conflict=1 relaxes ACPI resource enforcement so

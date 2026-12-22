@@ -139,3 +139,26 @@ zbm_apply_quiet_boot() {
     zbm_apply_host_cmdline
     zbm_apply_image_cmdline
 }
+
+# Once systemd-boot starts the box (ADR 0020), ZFSBootMenu is a rollback entry
+# in its menu, not the daily boot, and the spare revisions generate-zbm keeps
+# of it are about 40 MiB each on the ESP. One revision is enough there. A box
+# still booting through ZFSBootMenu keeps its default. generate-zbm prunes the
+# rest the next time it runs, with the next kernel update.
+zbm_apply_versions() {
+    local marker=${ZBM_BOOT_LOADER_FILE:-/etc/monarchy/boot-loader} loader="" tmp
+    [ -f "$ZBM_CONFIG" ] || return 0
+    [ -f "$marker" ] && read -r loader <"$marker"
+    [ "$loader" = systemd-boot ] || return 0
+    tmp=$(mktemp)
+    awk '/^Components:/ { c = 1; print; next } /^[^[:space:]]/ { c = 0 }
+         c && /^[[:space:]]+Versions:/ { print "  Versions: 1"; next }
+         { print }' "$ZBM_CONFIG" >"$tmp"
+    if cmp -s "$tmp" "$ZBM_CONFIG"; then
+        rm -f "$tmp"
+        return 0
+    fi
+    sudo cp "$tmp" "$ZBM_CONFIG"
+    rm -f "$tmp"
+    printf '      ZFSBootMenu keeps one image revision; it is the rollback entry now\n'
+}

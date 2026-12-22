@@ -52,14 +52,30 @@ sudo install -m 755 "$DOTFILES_DIR/home/.local/bin/zfs-snapshot-pre-update" /roo
 monarchy_log "sanoid.timer"
 sudo systemctl enable --now sanoid.timer
 
-# The initramfs imports the root pool. With no cache file this unit is skipped
-# at every boot, but it still pulls in systemd-udev-settle, and zfs-mount, so
-# /home and the login screen, waits for that.
-if [ ! -s /etc/zfs/zpool.cache ] \
-    && systemctl is-enabled --quiet zfs-import-cache.service 2>/dev/null; then
-    monarchy_log "disable zfs-import-cache.service (no cache file to import from)"
-    sudo systemctl disable zfs-import-cache.service
+# The initramfs imports the root pool. With no cache file, or one naming only
+# the root pool, this unit imports nothing, but it still pulls in
+# systemd-udev-settle, which can take most of a second, and zfs-mount, so
+# /home and the login screen, waits for that. A box whose cache names another
+# pool keeps the unit, and gets it back once a second pool lands in the cache.
+import_needed=0
+if [ -s /etc/zfs/zpool.cache ]; then
+    # An unreadable cache keeps the unit: it may name a pool this cannot see.
+    cached_pools=$(sudo zdb -C -U /etc/zfs/zpool.cache 2>/dev/null \
+        | sed -n "s/^    name: '\(.*\)'$/\1/p") || cached_pools=""
+    if [ -z "$cached_pools" ] || grep -qvxF "${MONARCHY_ROOT_DATASET%%/*}" <<<"$cached_pools"; then
+        import_needed=1
+    fi
+fi
+if [ "$import_needed" = 0 ]; then
+    if systemctl is-enabled --quiet zfs-import-cache.service 2>/dev/null; then
+        monarchy_log "disable zfs-import-cache.service (no pool to import beyond the root pool)"
+        sudo systemctl disable zfs-import-cache.service
+    fi
+elif ! systemctl is-enabled --quiet zfs-import-cache.service 2>/dev/null; then
+    monarchy_log "enable zfs-import-cache.service (the cache names a pool besides the root pool)"
+    sudo systemctl enable zfs-import-cache.service
 fi
 
 zbm_apply_quiet_boot
+zbm_apply_versions
 
