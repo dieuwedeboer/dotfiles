@@ -13,6 +13,10 @@ set -e
 #     synthetic BAT0/status so a consumer knows which way to count, beside
 #     symlinks to the kernel's charge/energy and voltage attributes.
 #   - Relax RAPL energy_uj so wheel can read package/psys counters.
+#   - Raise the firmware's long-term CPU power limit to the processor's rated
+#     power (power-limit.sh). Measured on the 14u G6 on 22 December 2026, all
+#     eight threads busy: 1.77 GHz and 64 C at the firmware's 10 W, 2.35 GHz
+#     and 71 C at 15 W, no throttling at either.
 # What this script deliberately does NOT do:
 #   - Install TLP / tlp-pd (conflicts with power-profiles-daemon).
 #   - Touch power-profiles-daemon, platform_profile, or CPU governors.
@@ -191,6 +195,20 @@ if [ "$restart" = 1 ]; then
     sudo systemctl restart zbook-battery-rate.service
     echo "  restarted zbook-battery-rate.service"
 fi
+
+LIMIT_SERVICE=/etc/systemd/system/zbook-power-limit.service
+limit=0
+install_file "$LIB/power-limit.sh" "$DEST_LIB/power-limit.sh" 755 && limit=1
+if install_file "$HW_DIR/zbook-power-limit.service" "$LIMIT_SERVICE" 644; then
+    sudo systemctl daemon-reload
+    limit=1
+fi
+if ! systemctl is-enabled zbook-power-limit.service >/dev/null 2>&1; then
+    sudo systemctl enable zbook-power-limit.service
+    echo "  enabled zbook-power-limit.service"
+    limit=1
+fi
+[ "$limit" = 0 ] || sudo systemctl start zbook-power-limit.service
 
 if install_file "$HW_DIR/99-zbook-rapl.rules" "$UDEV_RULE" 644; then
     sudo udevadm control --reload

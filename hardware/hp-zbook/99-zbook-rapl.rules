@@ -2,3 +2,9 @@
 # single-user ZBook so userspace can sample package/psys watts without sudo.
 # Installed only by hardware/hp-zbook/apply.sh after a DMI match.
 ACTION=="add", SUBSYSTEM=="powercap", KERNEL=="intel-rapl*", RUN+="/usr/local/lib/zbook/rapl-perms.sh"
+
+# The firmware's CPU power limit (power-limit.sh): once the kernel has the
+# zone, and whenever the charger comes or goes. Through the service so that
+# what it changed is in the journal.
+ACTION=="add", SUBSYSTEM=="powercap", KERNEL=="intel-rapl-mmio:0", TAG+="systemd", ENV{SYSTEMD_WANTS}+="zbook-power-limit.service"
+ACTION=="change", SUBSYSTEM=="power_supply", ATTR{type}=="Mains", RUN+="/usr/bin/systemctl --no-block start zbook-power-limit.service"

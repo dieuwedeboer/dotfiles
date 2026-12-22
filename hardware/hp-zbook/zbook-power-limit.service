@@ -1,0 +1,11 @@
+[Unit]
+Description=HP ZBook CPU power limit
+After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+ConditionPathExists=/usr/local/lib/zbook/power-limit.sh
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/zbook/power-limit.sh
+
+[Install]
+WantedBy=multi-user.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
