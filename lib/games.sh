@@ -254,9 +254,10 @@ games_ensure_downloading() {
         monarchy_sudo rmdir "$old"
         monarchy_changed "moved $user's staged downloads into $downloads"
     fi
-    if [ -L "$where" ]; then
+    # Homes are mode 700: only root sees what is at $where.
+    if monarchy_sudo test -L "$where"; then
         monarchy_sudo rm -f "$where"
-    elif [ -d "$where" ]; then
+    elif monarchy_sudo test -d "$where"; then
         if ! monarchy_sudo rmdir "$where" 2>/dev/null; then
             monarchy_skipped "$where is not empty; not linked. Move its contents into $downloads with Steam closed, then re-run"
             return 0
