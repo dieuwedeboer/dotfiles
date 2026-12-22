@@ -101,7 +101,6 @@ zbm_apply_host_cmdline() {
     [ "$current" = "-" ] && current=""
     merged=$(zbm_merge_cmdline "$current" "${ZBM_HOST_TOKENS[@]}")
     if [ "$merged" = "$current" ]; then
-        echo "  org.zfsbootmenu:commandline already quiet on $pool"
         return 0
     fi
     echo "  set org.zfsbootmenu:commandline on $pool"
@@ -118,7 +117,6 @@ zbm_apply_image_cmdline() {
     current=$(zbm_yaml_cmdline "$file" || true)
     merged=$(zbm_merge_cmdline "$current" "${ZBM_IMAGE_TOKENS[@]}")
     if [ "$merged" = "$current" ]; then
-        echo "  $file Kernel.CommandLine already quiet"
         return 0
     fi
     echo "  update Kernel.CommandLine in $file"

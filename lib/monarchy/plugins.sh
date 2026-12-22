@@ -160,7 +160,7 @@ def anchors: {
     "right": "omarchy.tray"
 };
 def bar_ids:
-    [(.bar.layout.left[]?), (.bar.layout.center[]?), (.bar.layout.right[]?)]
+    [.bar.layout[]? | arrays | .[]]
     | map(entry_id);
   .plugins = (.plugins | map(select((.id // "") != $id)))
 | if (bar_ids | index($id)) then .
@@ -225,8 +225,8 @@ monarchy_enable_plugin() {
 
 # True when shell.json records this plugin anywhere it can be recorded: a
 # plugins[] row for a panel, overlay, menu or service, or a bar.layout entry
-# for a widget. False is what `omarchy plugin disable` produces, because
-# absence is the only way the shell has of saying off.
+# for a widget, in whichever section. False is what `omarchy plugin disable`
+# produces, because absence is the only way the shell has of saying off.
 monarchy_plugin_in_shell_json() {
     local id=$1
     local dest
@@ -236,9 +236,7 @@ monarchy_plugin_in_shell_json() {
     jq -e --arg id "$id" '
 def entry_id: if type == "object" then (.id // "") else . end;
 ([ (.plugins[]? | entry_id),
-   (.bar.layout.left[]? | entry_id),
-   (.bar.layout.center[]? | entry_id),
-   (.bar.layout.right[]? | entry_id) ] | index($id)) != null
+   (.bar.layout[]? | arrays | .[] | entry_id) ] | index($id)) != null
 ' "$dest" >/dev/null 2>&1
 }
 
@@ -383,7 +381,14 @@ monarchy_update_plugins() {
             continue
         fi
         before=$(git -C "$dir" rev-parse HEAD)
-        [ "$before" != "$(git -C "$dir" rev-parse FETCH_HEAD)" ] || continue
+        # Nothing upstream that is not already here, which includes a checkout
+        # with commits of its own on top. omarchy-plugin-update compares only
+        # for equality, and would show those commits as changes to undo.
+        ! git -C "$dir" merge-base --is-ancestor FETCH_HEAD HEAD || continue
+        if ! git -C "$dir" merge-base --is-ancestor HEAD FETCH_HEAD; then
+            monarchy_left_alone "plugin $id — has commits of its own and upstream has moved on; merge it by hand in $dir"
+            continue
+        fi
         if [ "${MONARCHY_ASSUME_YES:-0}" = 1 ] || ! monarchy_can_prompt; then
             waiting="$waiting $id"
             continue

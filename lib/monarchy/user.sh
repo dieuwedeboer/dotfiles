@@ -469,7 +469,7 @@ monarchy_drop_webapps() {
         icon_slug=$(printf '%s\n' "$name" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
         rm -f "$desktop"
         rm -f "$icon_dir/${icon_slug}.png" "$icon_dir/${name}.png" "$old_icon_dir/${name}.png"
-        monarchy_changed "dropped webapp $name"
+        monarchy_trace "dropped webapp $name"
         dropped=1
     done
     if [ "$dropped" = 1 ] && command -v update-desktop-database >/dev/null 2>&1; then
