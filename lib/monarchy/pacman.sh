@@ -258,8 +258,12 @@ monarchy_hyprland_hold_wanted() {
 # them all, so a library upgrade can break it while the Hyprland pin still
 # matches. That happened with hyprgraphics 0.8 on 14 December 2026.
 monarchy_titlebars_needed_sonames() {
-    [ -r "$MONARCHY_TITLEBARS_SO" ] || return 0
-    readelf -d "$MONARCHY_TITLEBARS_SO" 2>/dev/null \
+    monarchy_needed_sonames "$MONARCHY_TITLEBARS_SO"
+}
+
+monarchy_needed_sonames() {
+    [ -r "$1" ] || return 0
+    readelf -d "$1" 2>/dev/null \
         | sed -n 's/.*Shared library: \[\(.*\)\]$/\1/p' \
         | sed -n 's/^\(.*\.so\)\.\([0-9][0-9]*\)$/\1=\2-64/p'
 }
@@ -454,14 +458,61 @@ monarchy_zfs_kernel_hold_set() {
     [ "${#held[@]}" -eq 0 ] || printf '%s\n' "${held[*]}"
 }
 
+monarchy_cached_pkg() {
+    local dir pkg
+    while read -r dir; do
+        [ -n "$dir" ] || continue
+        pkg=$(find "$dir" -maxdepth 1 -name "$1-$2-*.pkg.tar.*" ! -name '*.sig' 2>/dev/null | sort -V | tail -1)
+        [ -z "$pkg" ] || { printf '%s\n' "$pkg"; return 0; }
+    done < <(pacman-conf CacheDir 2>/dev/null)
+}
+
+monarchy_vulkan_radeon_hold_set() {
+    local already=$1 so=${MONARCHY_VULKAN_RADEON_SO:-/usr/lib/libvulkan_radeon.so}
+    local installed repo pkg tmp hold_py missing names="" rc=0
+    monarchy_pkg_installed vulkan-radeon || return 0
+    installed=$(monarchy_installed_pkg_version vulkan-radeon)
+    repo=$(monarchy_repo_pkg_version vulkan-radeon)
+    [ -n "$repo" ] && [ "$(vercmp "$repo" "$installed")" -gt 0 ] || return 0
+    pkg=$(monarchy_cached_pkg vulkan-radeon "$repo")
+    if [ -z "$pkg" ] && [ "${MONARCHY_FULL_UPGRADE_NEXT:-0}" = 1 ]; then
+        monarchy_sudo pacman -Swdd --noconfirm vulkan-radeon >/dev/null 2>&1 || true
+        pkg=$(monarchy_cached_pkg vulkan-radeon "$repo")
+    fi
+    if [ -z "$pkg" ]; then
+        monarchy_trace "vulkan-radeon $repo is not in the package cache; its libraries were not checked"
+        return 0
+    fi
+    # shellcheck disable=SC2154
+    hold_py="$monarchy_lib_dir/hold.py"
+    tmp=$(mktemp -d)
+    bsdtar -xOf "$pkg" usr/lib/libvulkan_radeon.so >"$tmp/incoming.so" || rc=1
+    monarchy_needed_sonames "$tmp/incoming.so" >"$tmp/incoming"
+    monarchy_needed_sonames "$so" >"$tmp/needs"
+    pacman -Qi >"$tmp/installed" || rc=1
+    # shellcheck disable=SC2046
+    pacman -Si $(pacman -Qq) >"$tmp/repo" 2>/dev/null || true
+    pacman -Qu >"$tmp/pending" 2>/dev/null || true
+    missing=$(python3 -I "$hold_py" --installed "$tmp/installed" --repo "$tmp/repo" \
+        --pending "$tmp/pending" --needs "$tmp/incoming" --held "$already" --mismatched) || rc=1
+    if [ "$rc" = 0 ] && [ -n "$missing" ]; then
+        names=$(python3 -I "$hold_py" --installed "$tmp/installed" --repo "$tmp/repo" \
+            --pending "$tmp/pending" --needs "$tmp/needs" vulkan-radeon) || rc=1
+    fi
+    rm -rf "$tmp"
+    [ "$rc" = 0 ] || return 1
+    printf '%s\n' "$names" | xargs
+}
+
 # Everything the hold block holds: Hyprland's set, upgrades no repo can
-# satisfy, and the kernels'.
+# satisfy, the Vulkan driver's, and the kernels'.
 monarchy_hold_set() {
-    local hypr kernels unmet
+    local hypr kernels unmet vulkan
     unmet=$(monarchy_unmet_hold_set) || return 1
     hypr=$(monarchy_hyprland_hold_set) || return 1
+    vulkan=$(monarchy_vulkan_radeon_hold_set "$hypr $unmet") || return 1
     kernels=$(monarchy_zfs_kernel_hold_set) || return 1
-    printf '%s %s %s\n' "$hypr" "$unmet" "$kernels" | xargs -n1 | awk 'NF && !seen[$0]++' | paste -sd' ' -
+    printf '%s %s %s %s\n' "$hypr" "$unmet" "$vulkan" "$kernels" | xargs -n1 | awk 'NF && !seen[$0]++' | paste -sd' ' -
 }
 
 monarchy_apply_hyprland_hold() {
@@ -479,7 +530,7 @@ monarchy_apply_hyprland_hold() {
     rm -f "$tmp"
     monarchy_preserve_pacman_conf
     if [ -n "$names" ]; then
-        monarchy_changed "held $names (needs a library version no repository has, or the titlebars plugin's Hyprland; kernels: zfs-dkms supports up to $(monarchy_zfs_dkms_incoming_max))"
+        monarchy_changed "held $names (needs a library version no repository has or the hold keeps back, or the titlebars plugin's Hyprland; kernels: zfs-dkms supports up to $(monarchy_zfs_dkms_incoming_max))"
     else
         monarchy_changed "released the hold; nothing needs holding"
     fi

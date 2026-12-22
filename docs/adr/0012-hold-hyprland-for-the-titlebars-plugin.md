@@ -75,3 +75,19 @@ had `.so=7`, and `[omarchy]` carries no `hyprgraphics`, so every `pacman -Syu`
 refused. The hold therefore also takes any pending upgrade that needs a library
 version no repository has, plugin or not. The box keeps the build it runs until
 `[omarchy]` rebuilds.
+
+## The Vulkan driver
+
+On 22 December 2026 the hold kept `libdisplay-info` at 0.3 for `[omarchy]`'s
+`aquamarine`, while `vulkan-radeon` 26.3.2-3 went in linked against
+`libdisplay-info.so.4`. The package depends on `libdisplay-info` without a
+version, so neither pacman nor the hold saw it. No 64-bit Vulkan program could
+start, and games failed with `CreateDXGIFactory1 call failed`.
+
+The hold now reads what the incoming `vulkan-radeon` links against from the
+package itself. If a library it needs would be installed in another version, the
+driver is held, along with whatever the installed driver needs to stay. It is
+released once the versions agree. The pre-update step downloads the package to
+read it; other runs use the package cache, and leave the driver unheld when the
+package is not there. Libraries whose package does not list its sonames in
+`Provides` cannot be checked this way. `lib32-vulkan-radeon` is not checked.

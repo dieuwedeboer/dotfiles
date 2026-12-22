@@ -62,10 +62,25 @@ def closure(seed: str, installed, repo, pending: set[str]) -> set[str]:
     return held
 
 
-def unmet(installed, repo, pending: set[str]) -> list[tuple[str, str]]:
+def provided_after(installed, repo, upgrading: set[str]) -> set[str]:
     after = set()
     for name, pkg in installed.items():
-        after |= (repo[name] if name in pending and name in repo else pkg)["provides"]
+        after |= (repo[name] if name in upgrading and name in repo else pkg)["provides"]
+    return after
+
+
+def library(soname: str) -> tuple[str, str]:
+    name, _, version = soname.partition("=")
+    return name, version.rpartition("-")[2]
+
+
+def mismatched(needs: set[str], after: set[str]) -> list[str]:
+    known = {library(so) for so in after}
+    return sorted(so for so in needs - after if library(so) in known)
+
+
+def unmet(installed, repo, pending: set[str]) -> list[tuple[str, str]]:
+    after = provided_after(installed, repo, pending)
     return [(n, so) for n in sorted(pending & repo.keys()) for so in sorted(repo[n]["depends"] - after)]
 
 
@@ -76,6 +91,12 @@ def main() -> int:
     p.add_argument("--pending", required=True)
     p.add_argument("--needs")
     p.add_argument("--unmet", action="store_true")
+    p.add_argument("--held", default="", help="names already held, space-separated")
+    p.add_argument(
+        "--mismatched",
+        action="store_true",
+        help="print the --needs sonames whose library will be installed in another version",
+    )
     p.add_argument("seed", nargs="?")
     args = p.parse_args()
     installed = parse(Path(args.installed).read_text())
@@ -85,10 +106,14 @@ def main() -> int:
         for name, so in unmet(installed, repo, pending):
             print(name, so)
         return 0
+    extra = {w for w in Path(args.needs).read_text().split() if ".so=" in w} if args.needs else set()
+    if args.mismatched:
+        for so in mismatched(extra, provided_after(installed, repo, pending - set(args.held.split()))):
+            print(so)
+        return 0
     if not args.seed:
         p.error("a seed package is needed")
-    if args.needs:
-        extra = {w for w in Path(args.needs).read_text().split() if ".so=" in w}
+    if extra:
         seed = installed.setdefault(args.seed, {"provides": set(), "depends": set()})
         seed["depends"] = seed["depends"] | extra
     for name in sorted(closure(args.seed, installed, repo, pending)):
