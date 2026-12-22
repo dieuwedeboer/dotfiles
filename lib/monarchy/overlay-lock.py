@@ -2,8 +2,8 @@
 """Patch Omarchy lock QML and the system menu.
 
 On SDDM, Super+Ctrl+U switches user. With --vts (greetd, one VT per person),
-the lock instead says whose session it is and which Ctrl+Alt+F key reaches
-everyone else's; nothing is switched for them.
+the lock instead shows a clock, whose session it is and which Ctrl+Alt+F key
+reaches everyone else's; nothing is switched for them.
 
 Fails if the clone files no longer contain the expected anchors.
 """
@@ -61,33 +61,93 @@ HINT_NEW = """
       horizontalAlignment: Text.AlignHCenter
     }"""
 
-# greetd: whose session this is, and the keys to everyone else's. The entries
-# are baked in at apply time, as JSON, so the lock reads no file to show them.
-LEGEND_TEMPLATE = """
+# greetd: the lock is laid out as the login screen is, with a clock where that
+# has the logo: the QML in monarchy/login, which overlay.sh puts beside
+# LockView.qml. The entries are baked in at apply time, as JSON, so the lock
+# reads no file to show them. The wallpaper is dimmed because the text stands
+# on it directly, and a bright one leaves nothing to read.
+FIELD_MARK = "    BorderSurface {\n      id: inputField\n"
 
-    Text {
-      id: vtLegend
-      objectName: "vtLegend"
-      readonly property var entries: %s
-      readonly property string who: Quickshell.env("USER") ?? ""
-      anchors.horizontalCenter: inputField.horizontalCenter
+LOGIN_TEMPLATE = """    Rectangle {
+      anchors.fill: parent
+      color: Qt.alpha(Commons.Color.background, 0.55)
+    }
+
+    SystemClock {
+      id: lockTime
+      precision: SystemClock.Minutes
+    }
+
+    PixelClock {
+      id: lockClock
+      objectName: "lockClock"
+      anchors.centerIn: parent
+      text: lockTime.date.toLocaleTimeString(Qt.locale(), Locale.ShortFormat).replace(/[^0-9:]/g, "")
+      color: Commons.Color.accent
+    }
+
+    PixelText {
+      objectName: "lockDate"
+      anchors.horizontalCenter: parent.horizontalCenter
+      anchors.bottom: lockClock.top
+      anchors.bottomMargin: 30
+      text: Qt.locale(Commons.I18n.formatLocale).toString(lockTime.date, "dddd d MMMM")
+      unit: 4
+      color: Commons.Color.lock.text
+      fontFamily: Style.font.family
+    }
+
+    People {
+      objectName: "lockPeople"
+      anchors.horizontalCenter: parent.horizontalCenter
       anchors.top: inputField.bottom
-      anchors.topMargin: Math.round(root.fieldHeight * 0.35)
+      anchors.topMargin: root.fingerprintConfigured && root.fingerprintUnavailable ? 64 : 40
       visible: root.inputEnabled
-      text: {
-        var self = who
-        var others = []
-        for (var i = 0; i < entries.length; i++) {
-          if (entries[i].user === who) self = entries[i].name
-          else others.push((others.length ? "F" : "Ctrl+Alt+F") + entries[i].vt + " " + entries[i].name)
-        }
-        return others.length ? self + " \u00b7 Not you? " + others.join(" \u00b7 ") : self
+      entries: %s
+      user: Quickshell.env("USER") ?? ""
+      color: Commons.Color.lock.text
+      accent: Commons.Color.accent
+      fontFamily: Style.font.family
+    }
+
+"""
+
+# The field's middle goes where the login screen has its own: the logo's 190px,
+# a 40px gap and half of a 48px field, from the middle of the screen.
+FIELD_OLD = """      height: root.fieldHeight
+      anchors.centerIn: parent
+"""
+FIELD_NEW = FIELD_OLD + "      anchors.verticalCenterOffset: 159\n"
+
+# The prompt, "checking" and the failure inside the field: Omarchy's Text, whose
+# last lines are these, becomes a PixelText with the same words.
+PROMPT_START = """      Text {
+        textFormat: Text.PlainText
+        anchors.fill: passwordInput
+"""
+PROMPT_END = "        elide: Text.ElideRight\n      }\n"
+PROMPT_WORDS = "root.authenticatingPassword ? Commons.I18n.t(\"lock.checking\") : (root.failureMessage.length > 0 ? root.failureMessage : root.placeholderText)"
+PROMPT_NEW = """      PixelText {
+        objectName: "lockPrompt"
+        anchors.centerIn: parent
+        text: %s
+        visible: passwordInput.text.length === 0
+        unit: 2
+        color: root.failureMessage.length > 0 && !root.authenticatingPassword ? Commons.Color.lock.textError : Commons.Color.lock.text
+        fontFamily: Style.font.family
       }
-      color: Commons.Color.lock.placeholder
-      font.family: Style.font.family
-      font.pixelSize: Math.round(root.fieldFontSize * 0.55)
-      horizontalAlignment: Text.AlignHCenter
-    }"""
+""" % PROMPT_WORDS
+
+
+def replace_prompt(content: str) -> str:
+    if content.count(PROMPT_START) != 1:
+        raise SystemExit(f"overlay-lock: password prompt matched {content.count(PROMPT_START)} times")
+    start = content.index(PROMPT_START)
+    end = content.find(PROMPT_END, start)
+    if end < 0 or PROMPT_WORDS not in content[start:end]:
+        raise SystemExit("overlay-lock: password prompt no longer reads as expected")
+    return content[:start] + PROMPT_NEW + content[end + len(PROMPT_END):]
+
 
 QUICKSHELL_IMPORT = "import Quickshell\n"
 QTQUICK_ANCHOR = "import QtQuick\n"
@@ -188,14 +248,14 @@ def must_replace(content: str, old: str, new: str, label: str) -> str:
 
 # The fingerprint Text's body changes between releases; only its objectName
 # and the close of it and the field around it are stable enough to anchor on.
-def insert_hint(content: str, hint: str = HINT_NEW) -> str:
+def insert_hint(content: str) -> str:
     if content.count(HINT_MARK) != 1:
         raise SystemExit(f"overlay-lock: fingerprintIndicator matched {content.count(HINT_MARK)} times")
     end = content.find(HINT_END, content.index(HINT_MARK))
     if end < 0:
         raise SystemExit("overlay-lock: end of the fingerprintIndicator block missing from clone file")
     end += len(HINT_END)
-    return content[:end] + hint + content[end:]
+    return content[:end] + HINT_NEW + content[end:]
 
 
 def patch_lock_view(content: str, vts: list | None) -> str:
@@ -204,7 +264,10 @@ def patch_lock_view(content: str, vts: list | None) -> str:
         content = must_replace(content, KEYS_OLD, KEYS_NEW, "Keys.onPressed Ctrl+U")
         content = insert_hint(content)
     else:
-        content = insert_hint(content, LEGEND_TEMPLATE % json.dumps(vts, ensure_ascii=False))
+        content = must_replace(content, FIELD_OLD, FIELD_NEW, "password field's place")
+        content = replace_prompt(content)
+        login = LOGIN_TEMPLATE % json.dumps(vts, ensure_ascii=False)
+        content = must_replace(content, FIELD_MARK, login + FIELD_MARK, "password field")
         if QUICKSHELL_IMPORT not in content:
             content = must_replace(content, QTQUICK_ANCHOR, QTQUICK_ANCHOR + QUICKSHELL_IMPORT, "import QtQuick")
     if COMMONS_IMPORT not in content:

@@ -475,6 +475,7 @@ monarchy_overlay_session_lock() {
         rm -rf "$plugins_tmp"
         monarchy_die "lock QML overlay failed"
     }
+    [ "${#vts[@]}" = 0 ] || cp "$MONARCHY_MISC"/login/*.qml "$plugins_tmp/lock/"
     monarchy_overlay_replace_dir "$MONARCHY_PATH/shell/plugins" "$plugins_tmp" || true
     monarchy_trace "overlaid $MONARCHY_PATH/shell/plugins/lock"
 

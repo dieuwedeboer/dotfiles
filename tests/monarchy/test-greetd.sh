@@ -102,22 +102,18 @@ lua=$(sed -n '/^exec /s/.*--config \([^ ]*\).*/\1/p' "$MONARCHY_GREETER_DIR/gree
 qml=$(sed -n 's/.*quickshell --path \([^ ";]*\).*/\1/p' "$lua")
 [ "$qml" = "$MONARCHY_GREETER_DIR/ui/greeter.qml" ] || fail "greeter.lua runs '$qml', not its own greeter.qml"
 [ -f "$qml" ] || fail "the greeter.qml greeter.lua runs does not exist: $qml"
-grep -qF 'Quickshell.env("MONARCHY_GREETER_MESSAGE")' "$qml" || fail "greeter.qml has no message"
 [ -e "$MONARCHY_GREETER_DIR/ui/Splash.qml" ] || fail "the rest of ui/ is not linked"
 
-# The message each person's screen gets, as the script would export it.
-msg_for() {
-    # shellcheck disable=SC2016 # the script's $user, set here
-    bash -c 'user=$1; eval "$(sed -n "/^case \$user in$/,/^esac$/p" "$2")"; printf %s "$MONARCHY_GREETER_MESSAGE"' _ "$1" "$MONARCHY_GREETER_DIR/greeter"
-}
-[ "$(msg_for dad)" = $'Dad\nNot you? Ctrl+Alt+F2 mum' ] || fail "dad's message: '$(msg_for dad)'"
-[ "$(msg_for mum)" = $'mum\nNot you? Ctrl+Alt+F1 Dad' ] || fail "mum's message: '$(msg_for mum)'"
+# The keys to each person's screen, as the script would export them.
+# shellcheck disable=SC2016 # expanded by the inner shell
+people=$(bash -c 'eval "$(grep "^export MONARCHY_PEOPLE=" "$1")"; printf %s "$MONARCHY_PEOPLE"' _ "$MONARCHY_GREETER_DIR/greeter")
+[ "$people" = '[{"vt":1,"user":"dad","name":"Dad"},{"vt":2,"user":"mum","name":"mum"}]' ] || fail "people: '$people'"
 
-# An Omarchy greeter that no longer has the line the message hangs on.
+# An Omarchy splash that no longer has the field the names hang from.
 cp -a "$MONARCHY_SPLASH" "$tmp/splash"
-sed -i '/readonly property string user:/d' "$tmp/splash/ui/greeter.qml"
+sed -i '/^ *id: field$/d' "$tmp/splash/ui/Splash.qml"
 if ( MONARCHY_SPLASH="$tmp/splash" monarchy_build_greeter "$tmp/stale" ) >/dev/null 2>&1; then
-    fail "built a greeter from a greeter.qml it no longer fits"
+    fail "built a greeter from a Splash.qml it no longer fits"
 fi
 
 echo "greetd: passed"

@@ -46,15 +46,13 @@ monarchy_vt_legend() {
     printf '%s\n' "$out"
 }
 
-# What the greeter shows under the password field for $1.
-monarchy_greeter_message() {
-    local legend
-    legend=$(monarchy_vt_legend "$1")
-    if [ -n "$legend" ]; then
-        printf '%s\nNot you? %s\n' "$(monarchy_display_name "$1")" "$legend"
-    else
-        monarchy_display_name "$1"
-    fi
+# Everyone with a login screen, as People.qml takes them.
+monarchy_people_json() {
+    local vt user
+    while read -r vt user; do
+        jq -cn --argjson vt "$vt" --arg user "$user" --arg name "$(monarchy_display_name "$user")" \
+            '{vt: $vt, user: $user, name: $name}'
+    done < <(monarchy_user_vts 2>/dev/null) | jq -cs .
 }
 
 # greetd's configuration for <vt> <user>. Never an initial_session: nobody is
@@ -90,14 +88,16 @@ monarchy_greetd_config_path() {
     fi
 }
 
-# Omarchy's greeter, with the message line set. Omarchy's greeter script,
-# its Hyprland config and its QML name each other by absolute path, so the
-# three are copied with those paths pointing here. The rest of ui/ is linked.
-# Fails, writing nothing, if any path or anchor is no longer where it was.
+# Omarchy's greeter, with the person's name and the keys to everyone else's
+# under the password field, at the boot splash's size. Omarchy's greeter
+# script, its Hyprland config and its QML name each other by absolute path, so
+# those are copied with the paths pointing here, and Splash.qml is copied for
+# the names. The rest of ui/ is linked. Fails, writing nothing, if any path or
+# anchor is no longer where it was.
 # Builds the copy in $1, naming the folder it will run from, $2.
 monarchy_build_greeter() {
-    local out=$1 dest=${2:-$MONARCHY_GREETER_DIR} src=$MONARCHY_SPLASH f n vt user msg
-    for f in greeter greeter.lua ui/greeter.qml; do
+    local out=$1 dest=${2:-$MONARCHY_GREETER_DIR} src=$MONARCHY_SPLASH f n people
+    for f in greeter greeter.lua ui/greeter.qml ui/Splash.qml; do
         [ -f "$src/$f" ] || monarchy_die "missing $src/$f"
     done
     mkdir -p "$out/ui"
@@ -107,39 +107,78 @@ monarchy_build_greeter() {
     # shellcheck disable=SC2016 # a literal $user
     n=$(grep -c '^export OMARCHY_GREETER_USER=\$user$' "$src/greeter")
     [ "$n" = 1 ] || monarchy_die "Omarchy's greeter no longer exports OMARCHY_GREETER_USER"
+    people=$(monarchy_people_json)
+    [ -n "$people" ] || monarchy_die "could not list who has a login screen"
     local script
     script=$(sed "s#$src/greeter.lua#$dest/greeter.lua#" "$src/greeter")
     # shellcheck disable=SC2016 # $user is the greeter script's, not ours
     {
         sed '/^export OMARCHY_GREETER_USER=\$user$/q' <<<"$script"
         echo
-        echo "# Monarchy: who this screen is for, and the keys to everyone else's."
-        echo 'case $user in'
-        while read -r vt user; do
-            msg=$(monarchy_greeter_message "$user")
-            printf '  %q) export MONARCHY_GREETER_MESSAGE=%q ;;\n' "$user" "$msg"
-        done < <(monarchy_user_vts 2>/dev/null)
-        echo 'esac'
+        echo "# Monarchy: everyone with a login screen, for ui/People.qml."
+        printf 'export MONARCHY_PEOPLE=%q\n' "$people"
+        echo "# The clock's language and format, which greetd does not pass on."
+        echo 'set -a; [ ! -r /etc/locale.conf ] || . /etc/locale.conf; set +a'
         sed '1,/^export OMARCHY_GREETER_USER=\$user$/d' <<<"$script"
     } >"$out/greeter"
     chmod 755 "$out/greeter"
 
     n=$(grep -c "$src/ui/greeter.qml" "$src/greeter.lua")
     [ "$n" = 1 ] || monarchy_die "Omarchy's greeter.lua names greeter.qml $n times, expected 1"
-    sed "s#$src/ui/greeter.qml#$dest/ui/greeter.qml#" "$src/greeter.lua" >"$out/greeter.lua"
+    {
+        sed "s#$src/ui/greeter.qml#$dest/ui/greeter.qml#" "$src/greeter.lua"
+        cat "$MONARCHY_MISC/login/greeter-scale.lua"
+    } >"$out/greeter.lua"
 
-    # Splash.qml draws shell.message under the field; Omarchy's greeter has
-    # none to give it.
-    n=$(grep -c '^  readonly property string user: Quickshell.env("OMARCHY_GREETER_USER") ?? ""$' "$src/ui/greeter.qml")
-    [ "$n" = 1 ] || monarchy_die "Omarchy's greeter.qml no longer reads OMARCHY_GREETER_USER where expected"
-    grep -q 'window.shell.message' "$src/ui/Splash.qml" \
-        || monarchy_die "Omarchy's Splash.qml no longer draws shell.message"
-    sed '/^  readonly property string user: Quickshell.env("OMARCHY_GREETER_USER") ?? ""$/a\
-  readonly property string message: Quickshell.env("MONARCHY_GREETER_MESSAGE") ?? ""' \
-        "$src/ui/greeter.qml" >"$out/ui/greeter.qml"
+    # Drawn last in the window, under the field.
+    for f in 'id: field' 'id: logo' 'id: mono' 'id: window'; do
+        n=$(grep -c "^ *$f\$" "$src/ui/Splash.qml")
+        [ "$n" = 1 ] || monarchy_die "Omarchy's Splash.qml has '$f' $n times, expected 1"
+    done
+    [ "$(tail -n 1 "$src/ui/Splash.qml")" = "}" ] || monarchy_die "Omarchy's Splash.qml does not end with its window"
+    {
+        sed '$d' "$src/ui/Splash.qml"
+        cat <<'QML'
+
+  People {
+    anchors.horizontalCenter: parent.horizontalCenter
+    y: field.y + field.height + 40
+    entries: JSON.parse(Quickshell.env("MONARCHY_PEOPLE") || "[]")
+    user: window.shell.user
+    color: window.colors.foreground
+    accent: window.colors.accent
+    fontFamily: mono.name
+  }
+
+  SystemClock {
+    id: loginTime
+    precision: SystemClock.Minutes
+  }
+
+  PixelClock {
+    id: loginClock
+    anchors.horizontalCenter: parent.horizontalCenter
+    y: logo.y - height - 70
+    unit: 5
+    text: loginTime.date.toLocaleTimeString(Qt.locale(), Locale.ShortFormat).replace(/[^0-9:]/g, "")
+    color: window.colors.accent
+  }
+
+  PixelText {
+    anchors.horizontalCenter: parent.horizontalCenter
+    y: loginClock.y - height - 24
+    unit: 3
+    text: Qt.locale().toString(loginTime.date, "dddd d MMMM")
+    color: window.colors.foreground
+    fontFamily: mono.name
+  }
+}
+QML
+    } >"$out/ui/Splash.qml"
+    cp "$src/ui/greeter.qml" "$out/ui/greeter.qml"
+    cp "$MONARCHY_MISC"/login/*.qml "$out/ui/"
     for f in "$src"/ui/*; do
-        [ "$(basename "$f")" = greeter.qml ] && continue
-        ln -sfn "$f" "$out/ui/$(basename "$f")"
+        [ -e "$out/ui/$(basename "$f")" ] || ln -sfn "$f" "$out/ui/$(basename "$f")"
     done
 }
 
