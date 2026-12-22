@@ -140,25 +140,42 @@ zbm_apply_quiet_boot() {
     zbm_apply_image_cmdline
 }
 
+# What generate-zbm builds from. Nothing runs it on its own: the package ships
+# its pacman hook only as an example, so it runs when someone runs it.
+#
+# The kernel is pinned to linux-cachyos, whose ZFS module is packaged rather
+# than built by DKMS (ADR 0008). Left to choose, generate-zbm took
+# linux-omarchy once it was installed, and since it numbers revisions per
+# kernel but names initramfs files without one, its first image overwrote an
+# older linux-cachyos revision's initramfs.
+#
 # Once systemd-boot starts the box (ADR 0020), ZFSBootMenu is a rollback entry
 # in its menu, not the daily boot, and the spare revisions generate-zbm keeps
 # of it are about 40 MiB each on the ESP. One revision is enough there. A box
-# still booting through ZFSBootMenu keeps its default. generate-zbm prunes the
-# rest the next time it runs, with the next kernel update.
+# still booting through ZFSBootMenu keeps its default.
 zbm_apply_versions() {
-    local marker=${ZBM_BOOT_LOADER_FILE:-/etc/monarchy/boot-loader} loader="" tmp
+    local marker=${ZBM_BOOT_LOADER_FILE:-/etc/monarchy/boot-loader} loader="" versions=""
+    local kernel=${ZBM_KERNEL:-/boot/vmlinuz-linux-cachyos} tmp
     [ -f "$ZBM_CONFIG" ] || return 0
     [ -f "$marker" ] && read -r loader <"$marker"
-    [ "$loader" = systemd-boot ] || return 0
+    [ "$loader" != systemd-boot ] || versions=1
+    [ -f "$kernel" ] || kernel=""
     tmp=$(mktemp)
-    awk '/^Components:/ { c = 1; print; next } /^[^[:space:]]/ { c = 0 }
-         c && /^[[:space:]]+Versions:/ { print "  Versions: 1"; next }
-         { print }' "$ZBM_CONFIG" >"$tmp"
+    awk -v versions="$versions" -v kernel="$kernel" '
+        /^[^[:space:]]/ { if (k && kernel != "" && !path) print "  Path: " kernel; c = 0; k = 0 }
+        /^Components:/ { c = 1; print; next }
+        /^Kernel:/ { k = 1; print; next }
+        c && versions != "" && /^[[:space:]]+Versions:/ { print "  Versions: " versions; next }
+        k && kernel != "" && /^[[:space:]]+Path:/ { print "  Path: " kernel; path = 1; next }
+        { print }
+        END { if (k && kernel != "" && !path) print "  Path: " kernel }
+    ' "$ZBM_CONFIG" >"$tmp"
     if cmp -s "$tmp" "$ZBM_CONFIG"; then
         rm -f "$tmp"
         return 0
     fi
     sudo cp "$tmp" "$ZBM_CONFIG"
     rm -f "$tmp"
-    printf '      ZFSBootMenu keeps one image revision; it is the rollback entry now\n'
+    printf '      ZFSBootMenu builds from %s%s\n' "${kernel:-the kernel generate-zbm picks}" \
+        "${versions:+ and keeps one image revision; it is the rollback entry now}"
 }
