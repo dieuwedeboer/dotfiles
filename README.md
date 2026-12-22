@@ -57,7 +57,7 @@ sudo zfs mount zpcachyos/ROOT/cos/root
 
 ### Boot: rEFInd, then ZFSBootMenu
 
-ZFSBootMenu unlocks the pool and boots from inside it, so `/boot` and the kernels are encrypted too. rEFInd in front is optional: a friendlier menu for dual-booting. ZFSBootMenu is on its way out (see the plan above), but it is what boots a Monarchy box today.
+ZFSBootMenu unlocks the pool and boots from inside it, so `/boot` and the kernels are encrypted too. rEFInd in front is optional: a friendlier menu for dual-booting. Both are where a box starts from; see "Moving to systemd-boot" below.
 
 From a chroot into the new install:
 
@@ -88,6 +88,19 @@ sudo mkinitcpio -P
 ```
 
 This is safe only because ZFSBootMenu keeps the initramfs inside the encrypted pool. Never do it on a box whose kernel sits on the ESP (Limine, systemd-boot): the pool's key would sit on an unencrypted partition.
+
+### Moving to systemd-boot
+
+Faster, and still one passphrase: the kernels go on the ESP, the initramfs unlocks the pool, the key comes out of it, and rEFInd goes. ZFSBootMenu stays in the menu for rollback.
+
+```bash
+echo systemd-boot | sudo tee /etc/monarchy/boot-loader
+monarchy-update   # then reboot: systemd-boot is tried once
+monarchy-update   # then reboot: it is first in the boot order
+monarchy-update   # removes rEFInd
+```
+
+If the trial fails, reset the machine and it starts as before. What each step does, and the way back, is in [ADR 0020](docs/adr/0020-systemd-boot-starts-the-kernels-zfsbootmenu-rolls-back.md).
 
 ### Run it
 

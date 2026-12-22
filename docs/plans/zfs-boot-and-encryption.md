@@ -1,6 +1,6 @@
 # Plan: one ZFS box, encrypted, booted without ZFSBootMenu
 
-- **Status:** started 19 December 2026. Step 1 done (ADR 0018). Step 3 is mostly upstream's now, and the omarchy-zfs box runs it; boot counting and the Monarchy box are left. Step 4 is the plan for an encrypted root on an omarchy-zfs box. Steps 2, 4 and 5 not started; each needs its own decision before it lands.
+- **Status:** started 19 December 2026. Step 1 done (ADR 0018). Step 3 is mostly upstream's now, and the omarchy-zfs box runs it; boot counting and the Monarchy box are left; the route for a Monarchy box is written, and the first box boots with it (ADR 0020). Step 4 is the plan for an encrypted root on an omarchy-zfs box. Steps 2, 4 and 5 not started; each needs its own decision before it lands.
 - **Audience:** whoever builds the next box, or moves an existing one
 - **Source:** this repo on 19 December 2026; an omarchy-zfs box (HP ZBook Firefly 14 G8) read the same day: `omarchy-dev` and `omarchy-settings-dev` 4.5.0.zfs.r3147 from `[omarchy-zfs]`, `zfs-dkms` and `zfs-utils` 2.4.4 from `[archzfs]` experimental, Limine 12.10.0, `/usr/share/omarchy/install/config/zfs.sh` and the PAM helpers beside it, `/usr/bin/omarchy-snapshot`, `bootctl status`. After that box moved to 4.6.1.zfs.r4523 and `zfs-utils` 2.4.5 the same day: `/usr/lib/initcpio/install/zfs` and `hooks/zfs`, the running kernel's `/proc/config.gz`, `modinfo zfs`, `zfs-receive(8)`. Upstream's `omarchy` and `omarchy-boot-systemd` 4.6.1 from the edge channel, compared with the fork's tree; that box's switch to systemd-boot and `omarchy-boot-secure --check` on it. A Monarchy box (Gigabyte B550 GAMING X V2 desktop, AMD Radeon RX 9060 XT) read the same day, without changing anything: `omarchy` and `omarchy-settings-monarchy` 4.6.1-1 from the stable channel, `omarchy-boot-secure` 1.1.4, `systemd-boot-omarchy-signed` 262.2, `omarchy-boot-systemd` 4.6.1 unpacked from the stable repo, `/usr/bin/omarchy-boot-sync`, `/etc/initcpio/install/omarchy-splash` and `/usr/share/omarchy/default/splash/`, `linux-cachyos` 7.3.9, `-lts` 6.18.68 and `linux-omarchy` 7.3.8 (configs, `modinfo`, `sbverify`), CachyOS's `zfs-utils` 2.4.5, systemd 262, `bootctl status`, `sbctl status`, the ESP and `/boot`.
 
@@ -54,6 +54,8 @@ Still left: having to choose a kernel at the boot menu is a brick by `CONTEXT.md
 
 systemd-boot reads only FAT. That is the change everything else follows from: the kernel and initramfs leave the encrypted pool and sit on the ESP in the clear, as they already do on an omarchy-zfs box.
 
+**Correction, 22 December 2026: the ZFS support is not in Omarchy's own packages.** `omarchy-boot-sync`, `omarchy-boot-switch`, `omarchy-boot-partitions`, `omarchy-boot-rebuild` and `omarchy-snapshot` contain no ZFS code in `omarchy` 4.6.1-1 (stable), `omarchy` 4.6.2rc1-1 (rc and edge) or `omarchy-dev` 4.6.0.r9543 (edge). `omarchy-boot-switch install` stops unless `/` is btrfs, and `omarchy-boot-sync` stops unless its store is the btrfs subvolume `@omarchy-boot`. The comparison below was made on 19 December 2026 and does not match these packages; the ZFS code is the fork's (`berenddeboer/omarchy`, commits of 18 December 2026). Read "upstream" below as "the fork".
+
 **Upstream has built most of this.** Omarchy 4.6.1's boot stack (`omarchy-boot-systemd`, with `omarchy-boot-sync`, `omarchy-boot-switch` and `omarchy-boot-secure`) is systemd-boot with UKIs, and it handles a ZFS root. The fork carries these commands unchanged: all 14 `omarchy-boot*` commands are identical to upstream's 4.6.1 package. Its one addition is migration `1797574919`, which starts the switch on a ZFS box by itself; upstream leaves it to the owner to run `omarchy-boot-switch`. The omarchy-zfs box this plan started from switched on 19 December 2026: one trial boot through `BootNext`, then the next boot from the firmware's boot order, after which Limine's packages and entry were removed. The first two tries came back up on Limine, as the switch allows for, and a third went through. Nothing had to change in the firmware's setup screen.
 
 What upstream's stack does, read from that box:
@@ -92,6 +94,46 @@ As profiles, that is about 307 MB of 1071. With one frozen image per snapshot, a
    - With no Microsoft keys in the firmware, the graphics card's option ROM, which Microsoft normally signs, may be refused under Secure Boot, leaving no display. Microsoft's keys must be enrolled on this box (`sbctl enroll-keys --microsoft`). `omarchy-boot-secure` appears to pass `--microsoft` in Setup Mode (read from the binary's strings, not run).
    - Omarchy installed `omarchy-boot-secure`, `sbctl` and `systemd-boot-omarchy-signed` on 7 December 2026. The overlay does not classify them, and `sbctl`'s pacman hook (`zz-sbctl.hook`, `sbctl sign-all -g` on every kernel or EFI change) runs on each transaction. Both do nothing today: there are no `sbctl` keys and its file list is empty. Both write the ESP or the firmware's keys, so ADR 0007 asks for them to be classified. `omarchy-boot-secure`'s own messages say it refuses a box that does not boot systemd-boot; not run.
    - The splash. Omarchy 4.6 replaced Plymouth with its own `omarchy-splash` initcpio hook (migration `1795834060`). Monarchy denies that migration and keeps Plymouth in front of `zfs` in `HOOKS`, which `monarchy_skip_plymouth_zfs` allows only while the key is in `FILES`. Point 1 removes the key, so that guard will then refuse Plymouth. Taking `omarchy-splash` at that point is part A's job.
+
+**A Monarchy box without upstream's stack.** Decided and written on 22 December 2026: ADR 0020, `lib/boot-image.sh`, `lib/monarchy/boot-loader.sh`, `etc/initcpio/`. The first box moved on 22 December 2026. It is an HP ZBook 14u G6 laptop: Intel and AMD graphics, 1022 MiB ESP at `/boot/efi`, TPM 2.0, Secure Boot off. Its `linux-omarchy` UKI, built off to one side, is 89 MB with Plymouth and every keyboard driver.
+
+Left to do:
+
+1. The other Monarchy boxes.
+2. Snapshot entries of our own: a frozen UKI per ZFS clone, as the fork's `omarchy-boot-sync zfs-snapshot` does (commit `9d2935b2a`, 18 December 2026). At 89 MB each beside three kernels, about four fit on this ESP. Then ZFSBootMenu can go, the key file with it, and `keylocation` becomes `prompt`.
+3. Omarchy's splash in place of Plymouth. The fork's provider (commit `9e39cca60`, 20 December 2026) needs the ArchZFS hook; `monarchy-unlock` calls the same `plymouth ask-for-password`, which Omarchy's splash also answers. Not tried.
+
+Security does not get worse. ZFSBootMenu's own kernel and initramfs are already in the clear on the ESP and take the passphrase, so they can be tampered with today exactly as a UKI could be. Neither ZFSBootMenu image on this ESP contains the pool's key file (listed 22 December 2026).
+
+**Boot time on that laptop,** one boot, 22 December 2026:
+
+| Phase | Seconds | What is in it |
+|---|---|---|
+| Firmware | 11.1 | Outside this repo; only the firmware's setup screen can change it |
+| rEFInd, and loading ZFSBootMenu | 4.1 | `refind.conf` has `timeout 10`, so a key was probably pressed |
+| ZFSBootMenu | up to 15 | Not in systemd's total. 30 s from the old journal stopping to the new kernel starting, less the two rows above; includes the end of the shutdown and typing the passphrase |
+| Kernel, to `/init` | 0.8 | |
+| Initramfs | 5.6 | Graphics ready at 3.7 s, systemd at 6.4 s. The `zfs` hook scans every disk for the pool, then imports it. How the time divides is not measured |
+| systemd, to greetd starting | 3.7 | 1.3 s of it is `systemd-udev-settle.service` |
+
+**The same laptop with systemd-boot,** 22 December 2026, the first restart nobody steered:
+
+| Phase | Seconds | What is in it |
+|---|---|---|
+| Firmware | 11.0 | |
+| systemd-boot, and loading the UKI | 5.4 | 2.0 s before it starts the image |
+| Kernel, to `/init` | 1.1 | |
+| Initramfs, to the prompt | 4.5 | Importing the pool is 0.3 s of it. The rest is before `monarchy-unlock` starts: drivers, Plymouth, the `zfs` hook. How that divides is not measured |
+| Prompt to unlocked | 3.7 | About 2 s of typing |
+| To greetd starting | 4.8 | 1.4 s of it waits for Plymouth to quit |
+| **Firmware to login screen** | **30.6** | Up to 40 with rEFInd and ZFSBootMenu |
+
+`journalctl -k -b -t monarchy-unlock` has the unlock times for any boot. The two boots before this one are not comparable: the firmware took 21 s on the trial, and the second went through the firmware's boot menu.
+
+- **ZFSBootMenu is the largest part we control.** systemd-boot removes the second kernel and its countdown, not the typing. TPM2 removes the typing (step 4, part D).
+- **`systemd-udev-settle` is waste here.** Only `zfs-import-cache.service` wants it, and that unit is skipped at every boot because `/etc/zfs/zpool.cache` does not exist: the initramfs has already imported the pool. `/home` waited 1.3 s for it. `lib/zfs.sh` now disables that unit on a box with no cache file. systemd to greetd went from 3.9 s to 3.1 s on the next boot.
+- **The initramfs is next.** The scan is not the cost: `zpool import` takes 0.07 s on the running system. A cache file or `zfs_import_dir=` would shorten the scan, but a stale one could stop the pool importing, which is a brick.
+- **Omarchy's splash adds sway and Quickshell to the image.** Measure this phase again before and after it lands (`docs/plans/greetd.md`, step 3).
 
 **Unlock in the initramfs.** ZFS native encryption gets nothing from `systemd-cryptenroll`, which is LUKS-only. Three ways, to decide by testing:
 

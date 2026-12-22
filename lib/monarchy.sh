@@ -42,4 +42,6 @@ source "$_monarchy_dir/sddm.sh"
 source "$_monarchy_dir/greetd.sh"
 # shellcheck source=monarchy/splash.sh
 source "$_monarchy_dir/splash.sh"
+# shellcheck source=monarchy/boot-loader.sh
+source "$_monarchy_dir/boot-loader.sh"
 unset _monarchy_dir

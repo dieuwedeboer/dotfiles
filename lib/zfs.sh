@@ -22,6 +22,7 @@ sudo install -Dm644 "$DOTFILES_DIR/etc/dkms/zfs.conf" /etc/dkms/zfs.conf
 sudo mkdir -p /etc/pacman.d/hooks
 # The kernel hooks run this; install it first so no hook lands without it.
 sudo install -Dm755 "$DOTFILES_DIR/lib/zfs-kernel.sh" /usr/local/lib/monarchy/zfs-kernel
+sudo install -Dm755 "$DOTFILES_DIR/lib/boot-image.sh" /usr/local/lib/monarchy/boot-image
 sudo cp -f "$DOTFILES_DIR"/etc/pacman.d/hooks/*.hook /etc/pacman.d/hooks/
 # Their names before the 00- prefix moved them ahead of the removal hooks.
 sudo rm -f /etc/pacman.d/hooks/zfs-kernel-guard.hook /etc/pacman.d/hooks/zfs-fallback-kernel.hook
@@ -50,6 +51,15 @@ sudo install -m 755 "$DOTFILES_DIR/home/.local/bin/zfs-snapshot-pre-update" /roo
 
 monarchy_log "sanoid.timer"
 sudo systemctl enable --now sanoid.timer
+
+# The initramfs imports the root pool. With no cache file this unit is skipped
+# at every boot, but it still pulls in systemd-udev-settle, and zfs-mount, so
+# /home and the login screen, waits for that.
+if [ ! -s /etc/zfs/zpool.cache ] \
+    && systemctl is-enabled --quiet zfs-import-cache.service 2>/dev/null; then
+    monarchy_log "disable zfs-import-cache.service (no cache file to import from)"
+    sudo systemctl disable zfs-import-cache.service
+fi
 
 zbm_apply_quiet_boot
 

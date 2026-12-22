@@ -36,8 +36,10 @@ PACMAN_PACKAGES=(
     linux-omarchy
     linux-omarchy-headers
     zfs-dkms
-    # lib/refind.sh copies its binary to the ESP for rEFInd's tools row.
+    # Copied to the ESP for the boot menu: lib/refind.sh, lib/boot-image.sh.
     memtest86+-efi
+    # Builds the images systemd-boot starts (lib/boot-image.sh). ADR 0020.
+    systemd-ukify
     # tests/run.sh lints lib/, tests/, hardware/ and install.sh with this, and
     # skips that arm when it is absent -- which reads as a pass.
     shellcheck

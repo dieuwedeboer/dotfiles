@@ -1,0 +1,63 @@
+#!/usr/bin/ash
+# shellcheck shell=dash
+# root, rwopt and zfs_force come from init.
+# shellcheck disable=SC2154
+
+# After zfs in HOOKS: that hook's scan waits for a pool not yet imported, and
+# its mount step leaves alone a pool that is imported and unlocked.
+
+monarchy_locked() {
+    [ "$(zfs get -H -o value keystatus "$1" 2>/dev/null)" != available ]
+}
+
+# Boot timings: journalctl -k -b -g monarchy-unlock
+monarchy_mark() {
+    { echo "monarchy-unlock: $1" >/dev/kmsg; } 2>/dev/null || true
+}
+
+run_hook() {
+    case "$root" in
+        ZFS=*) ;;
+        *) return 0 ;;
+    esac
+    local dataset="${root#ZFS=}" encroot round=0 flags=""
+    local pool="${dataset%%/*}"
+    monarchy_mark "start"
+    [ "$rwopt" = rw ] || flags="-o readonly=on"
+    [ -z "$zfs_force" ] || flags="$flags -f"
+
+    if ! zpool list -H "$pool" >/dev/null 2>&1; then
+        # shellcheck disable=SC2086 # flags are separate words
+        if ! zpool import $flags -N "$pool"; then
+            plymouth --ping 2>/dev/null && plymouth quit
+            echo "Cannot import the pool $pool with this kernel."
+            echo "Restarting in 30 seconds. Press Enter for a shell instead."
+            # shellcheck disable=SC3045 # busybox ash has read -t
+            if read -r -t 30 _; then
+                launch_interactive_shell
+            else
+                reboot -f
+            fi
+            return 1
+        fi
+    fi
+
+    monarchy_mark "pool imported"
+
+    encroot="$(zfs get -H -o value encryptionroot "$dataset" 2>/dev/null)"
+    case "$encroot" in "" | -) return 0 ;; esac
+
+    while monarchy_locked "$encroot"; do
+        round=$((round + 1))
+        monarchy_mark "asking, round $round"
+        if [ "$round" -le 3 ] && plymouth --ping 2>/dev/null; then
+            plymouth ask-for-password --number-of-tries=3 \
+                --prompt="Unlock $encroot" \
+                --command="zfs load-key -L prompt $encroot"
+        else
+            plymouth --ping 2>/dev/null && plymouth quit
+            zfs load-key -L prompt "$encroot" || sleep 1
+        fi
+    done
+    monarchy_mark "unlocked"
+}

@@ -1,0 +1,13 @@
+[Unit]
+Description=Match the ESP to this root's kernels, after a ZFSBootMenu rollback
+ConditionPathExists=/etc/monarchy/boot-loader
+RequiresMountsFor=/boot/efi /var/tmp
+
+[Service]
+Type=exec
+ExecStart=/usr/local/lib/monarchy/boot-image sync
+Nice=19
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

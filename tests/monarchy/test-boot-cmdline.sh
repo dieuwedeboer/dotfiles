@@ -46,7 +46,7 @@ EOF
 printf '#!/bin/sh\necho 0\n' >"$tmp/bin/id"
 chmod +x "$tmp/bin/"*
 
-run() { PATH="$tmp/bin:$PATH" bash "$LIB/stubs/wrap-boot-cmdline.sh" "$@"; }
+run() { MONARCHY_BOOT_IMAGE="$tmp/none" PATH="$tmp/bin:$PATH" bash "$LIB/stubs/wrap-boot-cmdline.sh" "$@"; }
 line() { cat "$store/org.zfsbootmenu:commandline"; }
 
 base="rw quiet splash loglevel=0 initramfs_async=0"

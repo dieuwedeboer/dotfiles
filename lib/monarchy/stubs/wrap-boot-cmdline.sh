@@ -2,7 +2,8 @@
 # omarchy-boot-cmdline on a ZFSBootMenu host: the same set/unset/get of a
 # named group of kernel parameters, kept in the pool's
 # org.zfsbootmenu:commandline, which every boot environment inherits and
-# ZFSBootMenu reads at each boot. Nothing needs rebuilding afterwards.
+# ZFSBootMenu reads at each boot. systemd-boot reads it from the image, so on
+# a box that boots with it (ADR 0020) the images are published again.
 #
 # Each group is recorded beside it in two user properties:
 #   org.monarchy:cmdline-<name>        the parameters as given, for get
@@ -128,6 +129,11 @@ as_root() {
     fi
 }
 
+republish() {
+    local image=${MONARCHY_BOOT_IMAGE:-/usr/local/lib/monarchy/boot-image}
+    [ ! -x "$image" ] || "$image" sync
+}
+
 case $action in
 set)
     (($#)) || usage
@@ -136,6 +142,7 @@ set)
     as_root "$@"
     p=$(pool)
     rebuild "$p" < <(groups_with "$p" "$params")
+    republish
     ;;
 unset)
     (($# == 0)) || usage
@@ -143,6 +150,7 @@ unset)
     [ -n "$(local_value "$GROUP$key" "$p")" ] || exit 0
     as_root
     rebuild "$p" < <(groups_with "$p" "")
+    republish
     ;;
 get)
     (($# == 0)) || usage

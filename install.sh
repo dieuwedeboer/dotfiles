@@ -193,6 +193,7 @@ monarchy_cli() {
             monarchy_apply
             packages_strip_omarchy_owned
             packages_install_omarchy_aur
+            household_boot_loader
             ;;
         update-pre)
             # Guards and the snapshot first, so a host this overlay must never
@@ -244,6 +245,8 @@ monarchy_cli() {
             monarchy_update
             packages_strip_omarchy_owned
             packages_install_omarchy_aur
+            # Ahead of the closing step, which may offer a reboot.
+            household_boot_loader
             monarchy_after_omarchy_update
             ;;
         splash) monarchy_splash_only ;;

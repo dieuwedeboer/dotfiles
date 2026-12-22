@@ -1,0 +1,14 @@
+# After 95-zfs-initramfs. Does nothing until the box is moved to systemd-boot
+# (/etc/monarchy/boot-loader). ADR 0020.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Path
+Target = usr/lib/modules/*/vmlinuz
+Target = usr/lib/systemd/boot/efi/systemd-bootx64.efi
+
+[Action]
+Description = Matching the ESP to the installed kernels...
+When = PostTransaction
+Exec = /usr/local/lib/monarchy/boot-image sync

@@ -501,12 +501,12 @@ These abort apply or check when the host has drifted. Full clash rows are `docs/
 | `monarchy_refuse_archzfs` | Fail if `[archzfs]` appears. |
 | `monarchy_refuse_omarchy_zfs_repo` | Fail if `[omarchy-zfs]` is present. |
 | `monarchy_require_fallback_kernel` | One installed kernel has a ZFS module owned by a package, not built by DKMS. Any kernel may be the running one. ADR 0008. |
-| `monarchy_refuse_bootloader` | rEFInd at `/boot/efi/EFI/refind`, ZBM at `/boot/efi/EFI/zbm`. Refuse a package *named* `limine*` (not our stub, which only provides the name) and refuse `/etc/pacman.d/hooks/90-mkinitcpio-install.hook`. |
+| `monarchy_refuse_bootloader` | rEFInd at `/boot/efi/EFI/refind` unless the box has moved to systemd-boot (ADR 0020), ZBM at `/boot/efi/EFI/zbm`. Refuse a package *named* `limine*` (not our stub, which only provides the name) and refuse `/etc/pacman.d/hooks/90-mkinitcpio-install.hook`. |
 | `monarchy_refuse_snapper` | Refuse a package named `snapper`. Keep sanoid + pacman hook. |
 | `monarchy_refuse_dataset_rename` | Never run clone `install/config/zfs.sh`. Never write `/etc/pam.d/zfs-key`. |
 | `monarchy_disable_omarchy_update_guard` | `omarchy` ships `00-omarchy-update-guard.hook` and it is `AbortOnFail` on every upgrade. Require an empty file of the same name under `HookDir`. |
 | `monarchy_skip_os_release_clobber` | Never install a settings package that carries upstream's scriptlet: `omarchy-settings`, `omarchy-settings-dev`, `omarchy-dev`, by exact name. `omarchy` itself is installed on purpose. If `ID` is not `cachyos`, abort. |
-| `monarchy_skip_plymouth_zfs` | Never install AUR `plymouth-zfs`. plymouth-before-zfs only when the keyfile is in FILES. |
+| `monarchy_skip_plymouth_zfs` | Never install AUR `plymouth-zfs`. plymouth-before-zfs only when the keyfile is in FILES or the unlock hook follows zfs (ADR 0020). |
 | `monarchy_skip_autologin` | Autologin User empty in leftover plasmalogin and sddm conf. |
 | `monarchy_keep_sddm` | Enable `sddm`, remove `plasma-login-manager`, write `zz-omarchy-sddm.conf`, overlay `Main.qml`. |
 | `monarchy_nvidia_keep_chwd` | Never run Omarchy `nvidia.sh`. Lives in `pacman.sh`. Apply does not call it. |

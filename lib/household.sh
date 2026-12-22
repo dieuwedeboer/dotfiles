@@ -288,16 +288,18 @@ household_refresh() {
         return 0
     fi
 
-    monarchy_step "Theming rEFInd"
-    # refind.sh is a subprocess, so its ledger does not reach this summary.
-    # Exit 2 is "nothing to theme"; any other failure is still a leaf.
-    local rc=0
-    "$LIB_DIR/refind.sh" || rc=$?
-    case "$rc" in
-        0) ;;
-        2) monarchy_skipped "no rEFInd at /boot/efi/EFI/refind; theme and memtest" ;;
-        *) monarchy_skipped "rEFInd theme and memtest" ;;
-    esac
+    if [ "$(monarchy_boot_loader)" != systemd-boot ]; then
+        monarchy_step "Theming rEFInd"
+        # refind.sh is a subprocess, so its ledger does not reach this summary.
+        # Exit 2 is "nothing to theme"; any other failure is still a leaf.
+        local rc=0
+        "$LIB_DIR/refind.sh" || rc=$?
+        case "$rc" in
+            0) ;;
+            2) monarchy_skipped "no rEFInd at /boot/efi/EFI/refind; theme and memtest" ;;
+            *) monarchy_skipped "rEFInd theme and memtest" ;;
+        esac
+    fi
 
     household_services
     household_firewall
@@ -317,4 +319,14 @@ household_refresh() {
     # shellcheck source=xmcl.sh
     source "$LIB_DIR/xmcl.sh"
     xmcl_apply
+}
+
+# After Omarchy's update and the overlay, not in household_refresh: it needs
+# systemd-ukify, and the kernels it publishes are the ones the upgrade left.
+# zfs.sh has installed the publisher it runs by then.
+household_boot_loader() {
+    [ -z "${MONARCHY_ONLY:-}" ] || return 0
+    [ "$(monarchy_boot_loader)" = systemd-boot ] || return 0
+    monarchy_step "Booting with systemd-boot"
+    monarchy_boot_switch
 }

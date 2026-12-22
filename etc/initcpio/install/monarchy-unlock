@@ -1,0 +1,12 @@
+#!/bin/bash
+
+build() {
+    add_runscript
+}
+
+help() {
+    cat <<'HELP'
+Imports the root pool and asks for its passphrase, through Plymouth when it is
+up and on the console otherwise. Goes after zfs in HOOKS.
+HELP
+}

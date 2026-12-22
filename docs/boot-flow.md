@@ -1,5 +1,7 @@
 # Boot flow: ZFSBootMenu, Plymouth, greeter
 
+A box whose `/etc/monarchy/boot-loader` says `systemd-boot` starts its kernels from the ESP and unlocks in the initramfs: ADR 0020, not this page. The rest of this page is a box that has not moved.
+
 Firmware to a session on every CachyOS+ZFS machine that follows `install.sh`. ZFSBootMenu is being replaced; the way forward is `docs/plans/zfs-boot-and-encryption.md`. An omarchy-zfs box boots the fork's way, Limine from a FAT `/boot`, and nothing here applies to it (ADR 0018). Passphrase is ZFSBootMenu. Monarchy adds Plymouth and the Omarchy greeter on top. It does not own the unlock.
 
 Quiet cmdlines, plymouth-around-zfs, retain-splash, and greeter first-frame color are shipped. Themed ZBM passphrase, HiDPI fonts, and static ZBM frames are `docs/plans/zbm-ui.md`. Live investigation notes live in `~/projects/zfsbootmenu` (upstream clone, not this repo).

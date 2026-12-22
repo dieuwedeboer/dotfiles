@@ -39,7 +39,7 @@ monarchy_hooks_insert_plymouth() {
 }
 
 monarchy_plymouth_side() {
-    if monarchy_zfs_keyfile_in_initramfs; then
+    if monarchy_unlock_hook_in_initramfs || monarchy_zfs_keyfile_in_initramfs; then
         printf '%s\n' before
     else
         printf '%s\n' after

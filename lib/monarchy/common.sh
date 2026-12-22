@@ -468,7 +468,8 @@ monarchy_pkg_exactly() {
 }
 
 monarchy_refuse_bootloader() {
-    [ -d "$MONARCHY_REFIND_DIR" ] || monarchy_die "rEFInd missing at $MONARCHY_REFIND_DIR"
+    [ "$(monarchy_boot_loader)" = systemd-boot ] || [ -d "$MONARCHY_REFIND_DIR" ] \
+        || monarchy_die "rEFInd missing at $MONARCHY_REFIND_DIR"
     [ -d "$MONARCHY_ZBM_DIR" ] || monarchy_die "ZFSBootMenu missing at $MONARCHY_ZBM_DIR"
     # monarchy-boot-stub *provides* these names, and monarchy_pkg_installed
     # follows Provides, so it would refuse our own stub. Only a package
@@ -543,11 +544,17 @@ monarchy_zfs_keyfile_in_initramfs() {
     grep -E '^FILES=' "$conf" | grep -Fq "$key"
 }
 
+# The unlock hook asks through Plymouth, so Plymouth goes in front of zfs.
+monarchy_unlock_hook_in_initramfs() {
+    local conf=${1:-$MONARCHY_MKINITCPIO_CONF}
+    [ -f "$conf" ] && grep -E '^HOOKS=' "$conf" | tail -n 1 | grep -q 'zfs monarchy-unlock'
+}
+
 monarchy_skip_plymouth_zfs() {
     monarchy_pkg_installed plymouth-zfs && monarchy_die "plymouth-zfs is installed"
     if [ -f "$MONARCHY_MKINITCPIO_CONF" ]; then
         if grep -E '^HOOKS=' "$MONARCHY_MKINITCPIO_CONF" | grep -q 'plymouth.*zfs'; then
-            monarchy_zfs_keyfile_in_initramfs \
+            monarchy_unlock_hook_in_initramfs || monarchy_zfs_keyfile_in_initramfs \
                 || monarchy_die "plymouth appears before zfs without $MONARCHY_ZFS_KEYFILE in FILES"
         fi
     fi
