@@ -40,6 +40,10 @@ PACMAN_PACKAGES=(
     memtest86+-efi
     # Builds the images systemd-boot starts (lib/boot-image.sh). ADR 0020.
     systemd-ukify
+    # mise builds PHP from source with --enable-gd, and links it against
+    # libgd. It came in with graphviz until Omarchy's GNOME removal took
+    # graphviz on 7 December 2026 and every PHP build lost libgd.so.3.
+    gd
     # tests/run.sh lints lib/, tests/, hardware/ and install.sh with this, and
     # skips that arm when it is absent -- which reads as a pass.
     shellcheck

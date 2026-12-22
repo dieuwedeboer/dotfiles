@@ -258,12 +258,18 @@ games_ensure_downloading() {
     if monarchy_sudo test -L "$where"; then
         monarchy_sudo rm -f "$where"
     elif monarchy_sudo test -d "$where"; then
+        # Left by a run before 22 December 2026 that linked into this folder
+        # rather than replacing it: the folder's only entry is that link.
+        if [ "$(monarchy_sudo readlink "$where/$user" 2>/dev/null)" = "common/.downloading/$user" ] \
+            && [ "$(monarchy_sudo find "$where" -mindepth 1 -maxdepth 1 | wc -l)" = 1 ]; then
+            monarchy_sudo rm -f "$where/$user"
+        fi
         if ! monarchy_sudo rmdir "$where" 2>/dev/null; then
             monarchy_skipped "$where is not empty; not linked. Move its contents into $downloads with Steam closed, then re-run"
             return 0
         fi
     fi
-    monarchy_sudo runuser -u "$user" -- ln -s "common/.downloading/$user" "$where"
+    monarchy_sudo runuser -u "$user" -- ln -sT "common/.downloading/$user" "$where"
     monarchy_changed "linked $where into the common mount"
 }
 
