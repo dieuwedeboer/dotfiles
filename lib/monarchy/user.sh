@@ -72,7 +72,7 @@ monarchy_seed_hypr_module() {
     local hypr="$HOME/.config/hypr/hyprland.lua"
     [ -f "$src" ] || monarchy_die "missing $src"
     mkdir -p "$(dirname "$dest")"
-    cp -a "$src" "$dest"
+    cmp -s "$src" "$dest" || cp -a "$src" "$dest"
     [ -f "$hypr" ] || return 0
     monarchy_seed_block "$hypr" "$name" "^require[(]\"hypr[.]$name\"[)]\$" <<EOF
 require("hypr.$name")
@@ -97,7 +97,18 @@ monarchy_seed_block() {
     mkdir -p "$(dirname "$file")"
     [ -f "$file" ] || printf -- '-- Keep only your personal overrides here.\n' >"$file"
 
-    tmp=$(mktemp)
+    # Already there as it should be, and Hyprland reloads on every write.
+    if [ "$(awk -v b="$begin" -v e="$end" -v legacy="$legacy" '
+            $0 == b { inside = 1; blocks++; next }
+            $0 == e { inside = 0; next }
+            inside { print; next }
+            legacy != "" && $0 ~ legacy { stray = 1 }
+            END { if (blocks != 1 || inside || stray) print b }
+        ' "$file")" = "$body" ]; then
+        return 0
+    fi
+
+    tmp=$(mktemp "$file.XXXXXX")
     # Removing a block from the middle of the file leaves the blank line that
     # preceded it, and the replacement is appended at the end. Without
     # squeezing, every apply would add one blank line per block.
@@ -112,11 +123,10 @@ monarchy_seed_block() {
     # $(...) drops trailing newlines, so the block cannot accrue blank lines
     # ahead of it on every apply.
     printf '%s\n\n%s\n%s\n%s\n' "$kept" "$begin" "$body" "$end" >"$tmp"
-    # install, not mv: mktemp lands in /tmp, and a cross-filesystem mv copies
-    # the source's 600 rather than keeping the config file readable. This is
-    # what pacman.sh does for the [omarchy] block.
-    install -m 644 "$tmp" "$file"
-    rm -f "$tmp"
+    # Renamed over it, so the file is never missing: Hyprland reloads the
+    # moment its config changes, and reports a gap as a missing config.
+    chmod 644 "$tmp"
+    mv -f "$tmp" "$file"
 }
 
 # True when the file carries a monarchy block with this id.
