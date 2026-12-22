@@ -214,6 +214,11 @@ monarchy_cli() {
             # resolves omarchy's new omarchy-settings pin by reaching for
             # upstream's package -- the exact case this step exists to stop.
             # cachy-update used to keep the DB fresh; ADR 0003 took that away.
+            # The repositories go in their order before that refresh. Left to
+            # the pacman unit, which runs after the upgrade, a box that had
+            # [omarchy] last found [omarchy]'s own builds of hyprland and
+            # steam pending once nothing was left to install them.
+            monarchy_add_omarchy_repo
             monarchy_sudo pacman -Sy >/dev/null \
                 || monarchy_die "pacman -Sy failed; cannot prepare the local packages"
             # Read against the DB just refreshed, before omarchy-update's -Syu,
@@ -319,6 +324,7 @@ case "$MODE" in
             if [ "$omarchy_rc" -ne 0 ]; then
                 monarchy_warn "omarchy-update exited $omarchy_rc; applying monarchy over the tree it left"
             fi
+            packages_install_deferred
             # Upstream's closing step runs after the re-apply instead. See
             # monarchy_after_omarchy_update.
             export MONARCHY_DEFER_SHELL_RESTART=1

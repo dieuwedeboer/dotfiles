@@ -68,3 +68,10 @@ login. Two things changed:
 Since 22 December 2026 `[omarchy]` comes before CachyOS (ADR 0007), so
 Hyprland and the plugin both come from `[omarchy]` and agree. The hold is normally empty. It stays for the case in
 the section above: a library under Hyprland that only CachyOS carries.
+
+It is not empty without the plugin either. On the same day `[omarchy]`'s
+`hyprland` 0.57.2-12.1 still needed `libhyprgraphics.so=6`, Arch and CachyOS
+had `.so=7`, and `[omarchy]` carries no `hyprgraphics`, so every `pacman -Syu`
+refused. The hold therefore also takes any pending upgrade that needs a library
+version no repository has, plugin or not. The box keeps the build it runs until
+`[omarchy]` rebuilds.

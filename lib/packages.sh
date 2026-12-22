@@ -233,10 +233,33 @@ packages_aur_install() {
     esac
 }
 
+# Whether to leave installs until Omarchy's update has run. update-pre has just
+# refreshed the sync DB, so installing now would be the partial upgrade the guard
+# refuses, and the upgrade that clears it is a later step of the same run.
+packages_wait_for_upgrade() {
+    [ "${MONARCHY_RUN_OMARCHY_UPDATE:-0}" = 1 ] && [ -n "$(monarchy_pending_upgrades)" ]
+}
+
+# The packages packages_install left. Never stops the run: the overlay still has
+# to be applied over whatever the upgrade landed.
+packages_install_deferred() {
+    [ "${#PACKAGES_DEFERRED[@]}" -gt 0 ] || return 0
+    monarchy_step "Installing packages"
+    if [ -n "$(monarchy_pending_upgrades)" ]; then
+        monarchy_warn "upgrades are still pending, so these were not installed: ${PACKAGES_DEFERRED[*]}"
+    elif monarchy_sudo pacman -S --needed --noconfirm "${PACKAGES_DEFERRED[@]}"; then
+        monarchy_changed_many installed "pacman packages" "${PACKAGES_DEFERRED[@]}"
+    else
+        monarchy_warn "pacman could not install: ${PACKAGES_DEFERRED[*]}"
+    fi
+    PACKAGES_DEFERRED=()
+}
+
 # $1 is the box kind from monarchy_box_kind; a Monarchy box when omitted.
 packages_install() {
     local kind=${1:-monarchy} pkg
     local -a missing=() unseen=()
+    PACKAGES_DEFERRED=()
 
     for pkg in "${PACMAN_PACKAGES[@]}"; do
         pacman -Q "$pkg" &>/dev/null && continue
@@ -266,7 +289,7 @@ packages_install() {
         monarchy_load_channel
         monarchy_log "not in the sync DB yet: ${unseen[*]}. Adding the omarchy repo"
         monarchy_add_omarchy_repo
-        monarchy_refuse_partial_upgrade
+        packages_wait_for_upgrade || monarchy_refuse_partial_upgrade
         missing=()
         unseen=()
         for pkg in "${PACMAN_PACKAGES[@]}"; do
@@ -282,7 +305,10 @@ packages_install() {
         fi
     fi
     packages_drop_unbuildable_kernel missing
-    if [ "${#missing[@]}" -gt 0 ]; then
+    if [ "${#missing[@]}" -gt 0 ] && packages_wait_for_upgrade; then
+        PACKAGES_DEFERRED=("${missing[@]}")
+        monarchy_log "after Omarchy's update: ${missing[*]}"
+    elif [ "${#missing[@]}" -gt 0 ]; then
         monarchy_refuse_partial_upgrade
         monarchy_sudo pacman -S --noconfirm "${missing[@]}"
         monarchy_changed_many installed "pacman packages" "${missing[@]}"

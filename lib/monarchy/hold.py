@@ -10,6 +10,10 @@ new version of a held package provides cannot go in either. ADR 0012.
 --needs names a file of sonames the seed links against but does not declare,
 one per line in pacman's spelling (libfoo.so=6-64). The titlebars plugin
 links libhyprgraphics without depending on hyprgraphics.
+
+--unmet prints something else, "<package> <soname>" lines: each pending
+upgrade and a soname it needs that nothing installed will provide once the
+upgrades are in. The caller asks pacman whether a repo has it.
 """
 
 import argparse
@@ -58,17 +62,31 @@ def closure(seed: str, installed, repo, pending: set[str]) -> set[str]:
     return held
 
 
+def unmet(installed, repo, pending: set[str]) -> list[tuple[str, str]]:
+    after = set()
+    for name, pkg in installed.items():
+        after |= (repo[name] if name in pending and name in repo else pkg)["provides"]
+    return [(n, so) for n in sorted(pending & repo.keys()) for so in sorted(repo[n]["depends"] - after)]
+
+
 def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--installed", required=True)
     p.add_argument("--repo", required=True)
     p.add_argument("--pending", required=True)
     p.add_argument("--needs")
-    p.add_argument("seed")
+    p.add_argument("--unmet", action="store_true")
+    p.add_argument("seed", nargs="?")
     args = p.parse_args()
     installed = parse(Path(args.installed).read_text())
     repo = parse(Path(args.repo).read_text())
     pending = {line.split()[0] for line in Path(args.pending).read_text().splitlines() if line.strip()}
+    if args.unmet:
+        for name, so in unmet(installed, repo, pending):
+            print(name, so)
+        return 0
+    if not args.seed:
+        p.error("a seed package is needed")
     if args.needs:
         extra = {w for w in Path(args.needs).read_text().split() if ".so=" in w}
         seed = installed.setdefault(args.seed, {"provides": set(), "depends": set()})

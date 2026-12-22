@@ -338,6 +338,44 @@ monarchy_hyprland_hold_set() {
         | { grep -vx -e '' -e omarchy-hyprland-titlebars || true; } | sort -u | paste -sd' ' -
 }
 
+# Whether any repo has something that provides $1. -dd: only the name is asked
+# about, not whether what provides it would install.
+monarchy_repo_offers() {
+    pacman -Spdd --print-format '%n' "$1" >/dev/null 2>&1
+}
+
+# Upgrades that need a library version no repo here has, and what has to stay
+# with them. [omarchy] builds against Omarchy's snapshot of Arch, so its build
+# can want a library Arch has already moved on from; -Syu then refuses the
+# whole upgrade. Released once [omarchy] rebuilds. ADR 0012.
+monarchy_unmet_hold_set() {
+    local tmp name so hold_py stuck="" names="" rc=0
+    # shellcheck disable=SC2154  # monarchy_lib_dir is set by common.sh
+    hold_py="$monarchy_lib_dir/hold.py"
+    tmp=$(mktemp -d)
+    pacman -Qu >"$tmp/pending" 2>/dev/null || true
+    if [ ! -s "$tmp/pending" ]; then
+        rm -rf "$tmp"
+        return 0
+    fi
+    pacman -Qi >"$tmp/installed" || rc=1
+    # shellcheck disable=SC2046  # one name per word
+    pacman -Si $(pacman -Qq) >"$tmp/repo" 2>/dev/null || true
+    python3 -I "$hold_py" --installed "$tmp/installed" --repo "$tmp/repo" \
+        --pending "$tmp/pending" --unmet >"$tmp/unmet" || rc=1
+    while read -r name so; do
+        monarchy_repo_offers "$so" || stuck="$stuck $name"
+    done <"$tmp/unmet"
+    # shellcheck disable=SC2086  # one name per word
+    for name in $(printf '%s\n' $stuck | sort -u); do
+        names="$names $(python3 -I "$hold_py" --installed "$tmp/installed" \
+            --repo "$tmp/repo" --pending "$tmp/pending" "$name" | paste -sd' ' -)" || rc=1
+    done
+    rm -rf "$tmp"
+    [ "$rc" = 0 ] || return 1
+    printf '%s\n' "$names" | xargs
+}
+
 # The Linux-Maximum of the installed zfs-dkms: the newest kernel series its
 # module builds for.
 monarchy_zfs_dkms_max() {
@@ -416,12 +454,14 @@ monarchy_zfs_kernel_hold_set() {
     [ "${#held[@]}" -eq 0 ] || printf '%s\n' "${held[*]}"
 }
 
-# Everything the hold block holds: Hyprland's set and the kernels'.
+# Everything the hold block holds: Hyprland's set, upgrades no repo can
+# satisfy, and the kernels'.
 monarchy_hold_set() {
-    local hypr kernels
+    local hypr kernels unmet
+    unmet=$(monarchy_unmet_hold_set) || return 1
     hypr=$(monarchy_hyprland_hold_set) || return 1
     kernels=$(monarchy_zfs_kernel_hold_set) || return 1
-    printf '%s %s\n' "$hypr" "$kernels" | xargs
+    printf '%s %s %s\n' "$hypr" "$unmet" "$kernels" | xargs -n1 | awk 'NF && !seen[$0]++' | paste -sd' ' -
 }
 
 monarchy_apply_hyprland_hold() {
@@ -439,7 +479,7 @@ monarchy_apply_hyprland_hold() {
     rm -f "$tmp"
     monarchy_preserve_pacman_conf
     if [ -n "$names" ]; then
-        monarchy_changed "held $names (hyprland stack: the titlebars plugin's pin and libraries; kernels: zfs-dkms supports up to $(monarchy_zfs_dkms_incoming_max))"
+        monarchy_changed "held $names (needs a library version no repository has, or the titlebars plugin's Hyprland; kernels: zfs-dkms supports up to $(monarchy_zfs_dkms_incoming_max))"
     else
         monarchy_changed "released the hold; nothing needs holding"
     fi

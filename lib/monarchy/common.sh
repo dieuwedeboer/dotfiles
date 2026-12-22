@@ -272,7 +272,10 @@ monarchy_record_outcome() {
 
 monarchy_report_incomplete() {
     [ -f "$MONARCHY_INCOMPLETE" ] || return 0
-    monarchy_warn "Omarchy's update landed but monarchy was not applied over it; run: monarchy-update --no-omarchy-update"
+    # With upgrades pending, a run without Omarchy's update stops on them.
+    local retry="monarchy-update --no-omarchy-update"
+    [ -z "$(monarchy_pending_upgrades)" ] || retry=monarchy-update
+    monarchy_warn "Omarchy's update landed but monarchy was not applied over it; run: $retry"
 }
 
 # Run one command against a destination, elevating only when the directory
