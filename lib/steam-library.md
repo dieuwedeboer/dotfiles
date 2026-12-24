@@ -46,6 +46,8 @@ reads this first.
   `Missing file permissions`, `errno: 13`, `Permission denied` or
   `update canceled` in the logs. Waiting two minutes and retrying the update
   fixes it.
+  `update canceled : Disabled (Suspended)` is not this: Steam pauses a queued
+  update that way when a game starts, and nothing is broken.
 - **Two players' Steam updated the same tool or game at once.** Signs: the
   same app id updating in two players' logs at the same minute.
 - **A shared tool was left half-installed** by an update that stopped part

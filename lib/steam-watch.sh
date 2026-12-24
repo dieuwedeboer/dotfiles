@@ -26,7 +26,7 @@ mkdir -p "$logs" "$state"
 
 problem='PermissionError|Operation not permitted|Permission denied|File locked|Disk write failure|File commit failed|update canceled'
 missing='SteamLinuxRuntime[^ ]*/[^ ]*: No such file or directory|Proton[^/]*/proton.*No such file or directory'
-noise='pressure-vessel-wrap\[[0-9]+\]: W: |Fossilize'
+noise='pressure-vessel-wrap\[[0-9]+\]: W: |Fossilize|update canceled : Disabled \(Suspended\)'
 
 last=0
 tail -n0 -F -q "$logs/content_log.txt" "$logs/console-linux.txt" "$logs/compat_log.txt" 2>/dev/null |
