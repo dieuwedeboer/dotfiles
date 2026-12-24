@@ -227,3 +227,17 @@
 # to do. The boot stub still provides the limine names, which pacman
 # upgrades by name, so the real limine packages do not come in.
 1791403252.sh
+
+# Snapdragon laptops only; each exits first on any x86 box. ASUS Zenbook A14
+# camera and panel self refresh, HP OmniBook Ultra 14 sleep, Surface Laptop 8
+# camera, ASUS Zenbook 14 UX3480QA sleep.
+1796092766.sh
+1797807424.sh
+1796257650.sh
+1796858936.sh
+1796950673.sh
+# Takes the hibernation swapfile out of normal swap. Exits unless
+# omarchy_resume.conf adds the resume hook and fstab has /swap/swapfile.
+# omarchy-hibernation-setup, which it would call, exits on
+# omarchy-boot-backend none anyway.
+1797109732.sh
