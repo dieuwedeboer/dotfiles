@@ -170,6 +170,10 @@ monarchy_build_update_root() {
         monarchy_sudo ln -s "$entry" "$root/$(basename "$entry")"
     done
     monarchy_sudo cp -a "$MONARCHY_PATH/bin" "$root/bin"
+    # The overlay's bin/ is from the last apply, and the package may have been
+    # upgraded since. 4.6.2's omarchy-update sources a helper 4.6.1 did not
+    # have, and died on it before its own pacman -Syu. -n keeps the stubs.
+    monarchy_sudo cp -srnT "$MONARCHY_SRC/bin" "$root/bin"
     # The commands that check their source root, copied from the package
     # tree as it is now rather than taken from the overlay, which the apply
     # only rebuilds after this run.
