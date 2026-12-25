@@ -22,7 +22,10 @@ Any machine that followed the README Calamares path (CachyOS, encrypted ZFS, KDE
 
 `--check` is Monarchy only (dry-run). Bare `./install.sh` is the full setup, including Monarchy apply. Prompts once to locally sign the Omarchy packaging key unless `MONARCHY_TRUST_OMARCHY_KEY=1`. If pacman asks for a `totem-plparser` provider, take the default (`cachyos-extra-v3`).
 
-5. Reboot. SDDM is now the greeter (Omarchy theme). Tab cycles users, Up/Down cycles sessions. Every account defaults to Omarchy.
+5. The run asks which login screen each person has. Give somebody F1: it is the one shown at boot, and without it the box stays on SDDM.
+6. Reboot. greetd shows F1's login screen, and Ctrl+Alt+F*n* reaches the others. This boot also tries systemd-boot, once; if it fails, reset and the machine starts as before. Then run `monarchy-update` and reboot, and `monarchy-update` again, to finish that move (README, "Moving to systemd-boot").
+
+What the rest of this page says about SDDM is a box whose `/etc/monarchy/display-manager` says `sddm`, or where nobody has F1.
 
 ## Existing machine
 
@@ -39,7 +42,7 @@ Optional dry-run first:
 
 What changes:
 
-- SDDM replaces plasma-login-manager. Every account defaults to Omarchy.
+- greetd replaces plasma-login-manager or SDDM, and systemd-boot replaces rEFInd over three updates. Every account defaults to Omarchy.
 - The power key is ignored. A Bluetooth headset KEY_POWER has shut a host down. Shutdown is the System menu.
 - Plymouth sits before zfs when `/etc/zfs/zroot.key` is in FILES. The ZBM passphrase is untouched.
 - Hardware modules self-gate. kingfisher's Gigabyte B550 gets OpenRGB, it87, CoolerControl, GPP0 wakeup. An HP ZBook gets the battery helper. bonw9 gets tccd.
@@ -132,9 +135,9 @@ After reboot:
 3. Log out. A family account starts Omarchy too.
 4. `grep '^\[omarchy\]' -n /etc/pacman.conf` is the first repository, before `[cachyos-v3]`. `/etc/os-release` still `ID=cachyos`.
 5. `omarchy-refresh-pacman` prints `monarchy: blocked` and exits 2.
-6. `pacman -Q sddm` succeeds. `systemctl is-enabled sddm` is enabled. `pacman -Q plasma-login-manager` fails. `/etc/sddm.conf.d/zz-omarchy-sddm.conf` sorts after leftover `kde_settings.conf` and sets `Current=omarchy`. Greeter `Main.qml` is the multi-user overlay on stock Unlock (`#1a1b26`) unless Style > Unlock has already restyled plymouth. Drop `background.jpg` in `monarchy/sddm/` to layer a wallpaper on that greeter.
+6. `systemctl is-enabled greetd` is enabled. On a box kept on SDDM instead: `systemctl is-enabled sddm` is enabled. `pacman -Q plasma-login-manager` fails. `/etc/sddm.conf.d/zz-omarchy-sddm.conf` sorts after leftover `kde_settings.conf` and sets `Current=omarchy`. Greeter `Main.qml` is the multi-user overlay on stock Unlock (`#1a1b26`) unless Style > Unlock has already restyled plymouth. Drop `background.jpg` in `monarchy/sddm/` to layer a wallpaper on that greeter.
 7. `/etc/pam.d/omarchy-lock-password` exists. Super+Ctrl+L locks the Omarchy session.
-8. Super+Ctrl+U (System menu too) locks if needed and returns to SDDM. The same chord on the lock screen is the family breakout. It does not need the locked user's password. Logging back into an open session from the greeter switches to that session's lock screen. It must not start a second compositor.
+8. Ctrl+Alt+F*n* switches between people's screens. On a box kept on SDDM, Super+Ctrl+U (System menu too) locks if needed and returns to SDDM. The same chord on the lock screen is the family breakout. It does not need the locked user's password. Logging back into an open session from the greeter switches to that session's lock screen. It must not start a second compositor.
 9. `~/.config/omarchy/branding/screensaver.txt` exists (Omarchy wordmark). Super+Esc → Screensaver shows it. A key dismisses it. `$OMARCHY_PATH/logo.txt` is a symlink so Style > Screensaver > Restore Default works.
 10. The stock Agents bar widget shows **Grok** (`omarchy.agents`, collector `omarchy-agent-usage-grok`). Needs `grok login` for weekly limits.
 11. `~/.config/omarchy/plugins/crmne.omastats/` exists. Bar widget for CPU, memory, GPU, disk, network, sensors, and battery.

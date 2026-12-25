@@ -152,13 +152,13 @@ zbm_apply_quiet_boot() {
 # Once systemd-boot starts the box (ADR 0020), ZFSBootMenu is a rollback entry
 # in its menu, not the daily boot, and the spare revisions generate-zbm keeps
 # of it are about 40 MiB each on the ESP. One revision is enough there. A box
-# still booting through ZFSBootMenu keeps its default.
+# whose /etc/monarchy/boot-loader says zfsbootmenu keeps its default.
 zbm_apply_versions() {
     local marker=${ZBM_BOOT_LOADER_FILE:-/etc/monarchy/boot-loader} loader="" versions=""
     local kernel=${ZBM_KERNEL:-/boot/vmlinuz-linux-cachyos} tmp
     [ -f "$ZBM_CONFIG" ] || return 0
     [ -f "$marker" ] && read -r loader <"$marker"
-    [ "$loader" != systemd-boot ] || versions=1
+    [ "$loader" = zfsbootmenu ] || versions=1
     [ -f "$kernel" ] || kernel=""
     tmp=$(mktemp)
     awk -v versions="$versions" -v kernel="$kernel" '

@@ -1,6 +1,5 @@
 [Unit]
 Description=Match the ESP to this root's kernels, after a ZFSBootMenu rollback
-ConditionPathExists=/etc/monarchy/boot-loader
 RequiresMountsFor=/boot/efi /var/tmp
 
 [Service]

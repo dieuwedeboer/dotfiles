@@ -23,8 +23,8 @@ monarchy_human_accounts() {
 }
 
 # The VTs come from users.conf, so without one nobody has a login screen of
-# their own. With a terminal, ask now. Without one, say so and carry on: a box
-# still on SDDM does not read the file at all.
+# their own. With a terminal, ask now. Without one, say so and carry on: the
+# box stays on SDDM until somebody has VT 1.
 monarchy_ensure_users_conf() {
     local setup
     [ ! -f "$MONARCHY_USERS_CONF" ] || return 0

@@ -1,6 +1,8 @@
 # Monarchy
 
-Omarchy Quattro as the Wayland session on CachyOS+ZFS. Every account defaults to Omarchy at SDDM.
+Omarchy Quattro as the Wayland session on CachyOS+ZFS. Every account defaults to Omarchy at its login screen.
+
+greetd is the default login screen since 25 December 2026: one per person, on Ctrl+Alt+F1 to F5 (`docs/plans/greetd.md`). What this page says about SDDM is a box whose `/etc/monarchy/display-manager` says `sddm`, or where nobody has VT 1. In the same way, what it says about rEFInd and ZFSBootMenu booting the machine is a box that has not moved to systemd-boot (ADR 0020).
 
 `install.sh` is the one-shot entry: packages, dotfiles, hardware, ZFS, then Monarchy apply. The library is `lib/monarchy/`. Policy files live in `monarchy/`.
 
@@ -501,14 +503,14 @@ These abort apply or check when the host has drifted. Full clash rows are `docs/
 | `monarchy_refuse_archzfs` | Fail if `[archzfs]` appears. |
 | `monarchy_refuse_omarchy_zfs_repo` | Fail if `[omarchy-zfs]` is present. |
 | `monarchy_require_fallback_kernel` | One installed kernel has a ZFS module owned by a package, not built by DKMS. Any kernel may be the running one. ADR 0008. |
-| `monarchy_refuse_bootloader` | rEFInd at `/boot/efi/EFI/refind` unless the box has moved to systemd-boot (ADR 0020), ZBM at `/boot/efi/EFI/zbm`. Refuse a package *named* `limine*` (not our stub, which only provides the name) and refuse `/etc/pacman.d/hooks/90-mkinitcpio-install.hook`. |
+| `monarchy_refuse_bootloader` | rEFInd at `/boot/efi/EFI/refind` only when `/etc/monarchy/boot-loader` says `zfsbootmenu` (ADR 0020), ZBM at `/boot/efi/EFI/zbm`. Refuse a package *named* `limine*` (not our stub, which only provides the name) and refuse `/etc/pacman.d/hooks/90-mkinitcpio-install.hook`. |
 | `monarchy_refuse_snapper` | Refuse a package named `snapper`. Keep sanoid + pacman hook. |
 | `monarchy_refuse_dataset_rename` | Never run clone `install/config/zfs.sh`. Never write `/etc/pam.d/zfs-key`. |
 | `monarchy_disable_omarchy_update_guard` | `omarchy` ships `00-omarchy-update-guard.hook` and it is `AbortOnFail` on every upgrade. Require an empty file of the same name under `HookDir`. |
 | `monarchy_skip_os_release_clobber` | Never install a settings package that carries upstream's scriptlet: `omarchy-settings`, `omarchy-settings-dev`, `omarchy-dev`, by exact name. `omarchy` itself is installed on purpose. If `ID` is not `cachyos`, abort. |
 | `monarchy_skip_plymouth_zfs` | Never install AUR `plymouth-zfs`. plymouth-before-zfs only when the keyfile is in FILES or the unlock hook follows zfs (ADR 0020). |
 | `monarchy_skip_autologin` | Autologin User empty in leftover plasmalogin and sddm conf. |
-| `monarchy_keep_sddm` | Enable `sddm`, remove `plasma-login-manager`, write `zz-omarchy-sddm.conf`, overlay `Main.qml`. |
+| `monarchy_keep_sddm` | On a box kept on SDDM: enable `sddm`, remove `plasma-login-manager`, write `zz-omarchy-sddm.conf`, overlay `Main.qml`. |
 | `monarchy_nvidia_keep_chwd` | Never run Omarchy `nvidia.sh`. Lives in `pacman.sh`. Apply does not call it. |
 
 Install scripts the bridge never invokes, even when a binary of the same name is whitelisted: `install/helpers/pacman.sh`, `install/post-install/pacman.sh`, `install/config/zfs.sh`, snapper, enable-services, firewall, increase-lockout-limit, nvidia, intel ptl-kernel, network, tuxedo backlight, hardware/pacman, `install/user/all.sh`. `install/config/lockscreen-pam.sh` is invoked as overlay `omarchy-apply-lock`.

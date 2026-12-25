@@ -22,7 +22,7 @@ printf 'correct horse' >"$key"
 # box <name>: a machine with nothing published yet.
 box() {
     B=$tmp/$1
-    export BI_MARKER=$B/marker BI_ESP=$B/esp BI_BOOT=$B/boot BI_MODULES=$B/modules
+    export BI_MARKER=$B/marker BI_POST_HOOK=$B/post-hook BI_ESP=$B/esp BI_BOOT=$B/boot BI_MODULES=$B/modules
     mkdir -p "$BI_ESP/EFI/zbm" "$BI_BOOT" "$BI_MODULES"
     local v
     for v in 3.0.1_1 3.1.0_1; do
@@ -75,7 +75,7 @@ others="monarchy-linux-cachyos+3.efi monarchy-linux-cachyos-lts+3.efi"
 run sync || fail "sync on an unmoved box failed"
 [ -z "$(esp)" ] || fail "an unmoved box got files on its ESP: $(esp)"
 
-echo systemd-boot >"$BI_MARKER"
+touch "$BI_POST_HOOK"
 live=pool/ROOT/other
 run sync || fail "sync from a clone failed"
 [ -z "$(esp)" ] || fail "a root that is not bootfs published: $(esp)"
@@ -125,7 +125,7 @@ kernel linux-omarchy 7.4.0-1-omarchy nozfs
 
 # The same with nothing else published keeps the only image there is.
 box two
-echo systemd-boot >"$BI_MARKER"
+touch "$BI_POST_HOOK"
 kernel linux-omarchy 7.3.10-4-omarchy
 run sync || fail "publish on the second box failed: $(cat "$tmp/out")"
 uninstall 7.3.10-4-omarchy

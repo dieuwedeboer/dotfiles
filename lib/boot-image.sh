@@ -3,8 +3,10 @@
 #
 # Installed to /usr/local/lib/monarchy/boot-image by lib/zfs.sh and run as root
 # by mkinitcpio's post hook, a pacman hook and monarchy-boot-image.service,
-# with nothing from this repo in scope. Every command is a no-op until
-# /etc/monarchy/boot-loader says systemd-boot.
+# with nothing from this repo in scope. Every command is a no-op when
+# /etc/monarchy/boot-loader says zfsbootmenu, and post and sync are until
+# monarchy-update has started the move and installed the mkinitcpio hook: the
+# images from before it hold the pool's key.
 #
 #   post VMLINUZ IMAGE   mkinitcpio has built IMAGE; publish its kernel.
 #   sync                 publish every kernel, drop removed ones, refresh the
@@ -14,6 +16,7 @@
 # The ESP is unencrypted. bi_check_image is what keeps the pool's key off it.
 
 BI_MARKER=${BI_MARKER:-/etc/monarchy/boot-loader}
+BI_POST_HOOK=${BI_POST_HOOK:-/etc/initcpio/post/monarchy-boot-image}
 BI_ESP=${BI_ESP:-/boot/efi}
 BI_BOOT=${BI_BOOT:-/boot}
 BI_MODULES=${BI_MODULES:-/usr/lib/modules}
@@ -40,7 +43,7 @@ bi_say() { printf 'boot-image: %s\n' "$*" >&2; }
 bi_enabled() {
     local v=""
     [ -f "$BI_MARKER" ] && read -r v <"$BI_MARKER"
-    [ "$v" = systemd-boot ]
+    [ "$v" != zfsbootmenu ]
 }
 
 # A snapshot or clone started from ZFSBootMenu must not repoint the ESP.
@@ -296,6 +299,12 @@ bi_sync() {
             bi_say "removed $base; it is no longer installed"
         fi
     done
+    # rEFInd offers any loader it finds. One with no kernel behind it starts
+    # the memory test.
+    if ! compgen -G "$BI_ESP/EFI/Linux/monarchy-*.efi" >/dev/null; then
+        bi_say "no kernel is published; systemd-boot is not installed"
+        return 1
+    fi
     bi_loader || status=1
     return "$status"
 }
@@ -325,6 +334,7 @@ bi_main() {
         ;;
     esac
     bi_enabled || return 0
+    [ "$cmd" = space ] || [ -e "$BI_POST_HOOK" ] || return 0
     if [ "$cmd" = post ]; then
         base=${3##*/initramfs-}
         base=${base%.img}

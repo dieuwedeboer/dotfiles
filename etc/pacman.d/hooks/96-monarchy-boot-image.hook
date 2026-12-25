@@ -1,5 +1,6 @@
-# After 95-zfs-initramfs. Does nothing until the box is moved to systemd-boot
-# (/etc/monarchy/boot-loader). ADR 0020.
+# After 95-zfs-initramfs. Does nothing until monarchy-update has started the
+# move to systemd-boot, or when /etc/monarchy/boot-loader says zfsbootmenu.
+# ADR 0020.
 [Trigger]
 Operation = Install
 Operation = Upgrade

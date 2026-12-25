@@ -400,6 +400,18 @@ monarchy_install_greeter_vt() {
     fi
 }
 
+# CachyOS's own display manager. Two on one seat is a brick.
+monarchy_remove_plasmalogin() {
+    if command -v systemctl >/dev/null 2>&1 \
+        && systemctl list-unit-files plasmalogin.service >/dev/null 2>&1; then
+        monarchy_sudo systemctl disable plasmalogin.service >/dev/null 2>&1 || true
+    fi
+    if monarchy_pkg_installed plasma-login-manager; then
+        monarchy_log "remove plasma-login-manager"
+        monarchy_sudo pacman -R --noconfirm plasma-login-manager
+    fi
+}
+
 monarchy_keep_sddm() {
     monarchy_assert_sddm_assets
     monarchy_install_sddm_resume
@@ -414,16 +426,10 @@ monarchy_keep_sddm() {
     monarchy_sddm_install_conf
     monarchy_refresh_sddm
     if command -v systemctl >/dev/null 2>&1; then
-        monarchy_log "enable sddm; disable plasmalogin"
+        monarchy_log "enable sddm"
         monarchy_sudo systemctl enable --force sddm.service
-        if systemctl list-unit-files plasmalogin.service >/dev/null 2>&1; then
-            monarchy_sudo systemctl disable plasmalogin.service >/dev/null 2>&1 || true
-        fi
     fi
-    if monarchy_pkg_installed plasma-login-manager; then
-        monarchy_log "remove plasma-login-manager"
-        monarchy_sudo pacman -R --noconfirm plasma-login-manager
-    fi
+    monarchy_remove_plasmalogin
     monarchy_skip_autologin
     monarchy_assert_sddm_runtime
     monarchy_log "sddm is the display manager (Omarchy theme, multi-user overlay)"

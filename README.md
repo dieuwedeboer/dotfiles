@@ -57,7 +57,7 @@ sudo zfs mount zpcachyos/ROOT/cos/root
 
 ### Boot: rEFInd, then ZFSBootMenu
 
-ZFSBootMenu unlocks the pool and boots from inside it, so `/boot` and the kernels are encrypted too. rEFInd in front is optional: a friendlier menu for dual-booting. Both are where a box starts from; see "Moving to systemd-boot" below.
+ZFSBootMenu unlocks the pool and boots from inside it, so `/boot` and the kernels are encrypted too. rEFInd in front is optional: a friendlier menu for dual-booting. Both are only where a box starts from: `./install.sh` moves it to systemd-boot; see "Moving to systemd-boot" below.
 
 From a chroot into the new install:
 
@@ -91,16 +91,15 @@ This is safe only because ZFSBootMenu keeps the initramfs inside the encrypted p
 
 ### Moving to systemd-boot
 
-Faster, and still one passphrase: the kernels go on the ESP, the initramfs unlocks the pool, the key comes out of it, and rEFInd goes. ZFSBootMenu stays in the menu for rollback.
+This happens by itself, one `monarchy-update` at a time. It is faster, and still one passphrase: the kernels go on the ESP, the initramfs unlocks the pool, the key comes out of it, and rEFInd goes. ZFSBootMenu stays in the menu for rollback.
 
 ```bash
-echo systemd-boot | sudo tee /etc/monarchy/boot-loader
-monarchy-update   # then reboot: systemd-boot is tried once
+monarchy-update   # or the first ./install.sh; then reboot: systemd-boot is tried once
 monarchy-update   # then reboot: it is first in the boot order
 monarchy-update   # removes rEFInd
 ```
 
-If the trial fails, reset the machine and it starts as before. What each step does, and the way back, is in [ADR 0020](docs/adr/0020-systemd-boot-starts-the-kernels-zfsbootmenu-rolls-back.md).
+To keep a box on rEFInd and ZFSBootMenu, run `echo zfsbootmenu | sudo tee /etc/monarchy/boot-loader` before the first of these. If the trial fails, reset the machine and it starts as before. What each step does, and the way back, is in [ADR 0020](docs/adr/0020-systemd-boot-starts-the-kernels-zfsbootmenu-rolls-back.md).
 
 ### Run it
 

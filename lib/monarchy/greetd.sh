@@ -7,21 +7,35 @@
 # for them: greetd.service on VT 1, which is display-manager.service, and
 # greetd@<vt>.service for the rest. Ctrl+Alt+F<vt> is the way between them.
 #
-# Which display manager a box runs is a fact about the box, in
-# /etc/monarchy/display-manager. Until it says greetd, the box stays on SDDM.
+# This is the default. /etc/monarchy/display-manager is a box's own choice:
+# "sddm" keeps it on SDDM.
 
 MONARCHY_DM_FILE="${MONARCHY_DM_FILE:-/etc/monarchy/display-manager}"
 MONARCHY_GREETER_DIR="${MONARCHY_GREETER_DIR:-/usr/local/share/monarchy/greeter}"
 MONARCHY_GREETD_DIR="${MONARCHY_GREETD_DIR:-/etc/greetd}"
 MONARCHY_SPLASH="${MONARCHY_SPLASH:-/usr/share/omarchy/default/splash}"
 
-monarchy_display_manager() {
+monarchy_display_manager_setting() {
     local v=""
     [ -f "$MONARCHY_DM_FILE" ] && read -r v <"$MONARCHY_DM_FILE"
     case "$v" in
-        greetd) echo greetd ;;
-        *) echo sddm ;;
+        greetd | sddm) printf '%s\n' "$v" ;;
     esac
+}
+
+# With no setting, a box where nobody has VT 1 stays on SDDM: greetd would
+# have no login screen to show at boot, and refusing would stop the apply
+# halfway.
+monarchy_display_manager() {
+    local v
+    v=$(monarchy_display_manager_setting)
+    if [ -n "$v" ]; then
+        printf '%s\n' "$v"
+    elif grep -q '^1 ' <<<"$(monarchy_user_vts 2>/dev/null)"; then
+        echo greetd
+    else
+        echo sddm
+    fi
 }
 
 # The name a person goes by: the first GECOS field, or the username.
@@ -284,6 +298,7 @@ monarchy_greetd_apply() {
     monarchy_install_greeter
     monarchy_install_greetd_configs
     monarchy_enable_greetd_units
+    monarchy_remove_plasmalogin
     monarchy_assert_greetd_runtime
     monarchy_log "greetd is the display manager from the next boot: $(monarchy_vt_legend)"
     systemctl is-active --quiet greetd.service \

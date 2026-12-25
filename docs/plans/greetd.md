@@ -37,12 +37,11 @@ This removes `monarchy-switch-user`, the Super+Ctrl+U binding and menu entry, `m
 
 ### Moving a box
 
-Which display manager a box runs is a fact about the box. Until `/etc/monarchy/display-manager` says `greetd`, apply keeps SDDM exactly as before, so the code can sit on master while one box tries it.
+greetd has been the default since 25 December 2026; before that a box had to ask for it in `/etc/monarchy/display-manager`. The file stays: `sddm` in it keeps a box on SDDM. A box with no setting and nobody on VT 1 also stays on SDDM, and every update warns, because greetd would have no login screen to show at boot.
 
 1. `monarchy-user-setup`, giving each person a screen (VT 1 for whoever the box shows at boot).
-2. `echo greetd | sudo tee /etc/monarchy/display-manager`
-3. `monarchy-update`. It writes the greeter copy and the configs, enables `greetd.service` and the `greetd@` instances, disables SDDM and its resume helper, and stops nothing: the session keeps working until the next boot.
-4. Reboot. To go back: remove the file, `monarchy-update --only=sddm` and `--only=overlay`, reboot. Back on SDDM, apply also disables the `greetd@` instances and unmasks their `autovt@` units.
+2. `monarchy-update`. It writes the greeter copy and the configs, enables `greetd.service` and the `greetd@` instances, disables SDDM and its resume helper, and stops nothing: the session keeps working until the next boot.
+3. Reboot. To go back: `echo sddm | sudo tee /etc/monarchy/display-manager`, `monarchy-update --only=sddm` and `--only=overlay`, reboot. Back on SDDM, apply also disables the `greetd@` instances and unmasks their `autovt@` units.
 
 If the box comes up without a working login screen, tty6 (Ctrl+Alt+F6) is a text login: `sudo systemctl disable greetd@2 greetd@3 greetd@4 greetd@5 && sudo systemctl enable --force sddm && sudo reboot` brings SDDM back without Monarchy, and the steps above tidy up afterwards.
 
@@ -67,7 +66,7 @@ Plymouth gives way to `omarchy-splash`. The initramfs stops being Monarchy's own
 ## The work, in order
 
 1. **Dead rows.** Done.
-2. **greetd.** Written 18 December 2026 (`lib/monarchy/greetd.sh`, `tests/monarchy/test-greetd.sh`), behind `/etc/monarchy/display-manager`. First box 18 December 2026: three people on F1 to F3, each greeter and the legend showed, F1 to F6 switched freely. The first boot booted to frozen text: the greeter copy named the temporary folder it was built in, so Hyprland refused it and systemd gave up on greetd. Each greetd now starts the getty on its own VT once systemd gives up (`monarchy/greetd/30-monarchy-fallback.conf`, `OnFailure=` in `greetd@.service`), so a broken greeter leaves a login prompt. A second boot on 22 December 2026, on `linux-omarchy` 7.3.10, brought up all three without a failure. Still to do: the other boxes; then, once every box has moved, the SDDM removals listed above. No theme root prompt for kids: `omarchy-theme-set-splash` exits for accounts outside wheel, so their theme stays their own, and the login screens and splash wear whichever wheel account's theme changed last.
+2. **greetd.** Written 18 December 2026 (`lib/monarchy/greetd.sh`, `tests/monarchy/test-greetd.sh`), behind `/etc/monarchy/display-manager` until it became the default on 25 December 2026. First box 18 December 2026: three people on F1 to F3, each greeter and the legend showed, F1 to F6 switched freely. The first boot booted to frozen text: the greeter copy named the temporary folder it was built in, so Hyprland refused it and systemd gave up on greetd. Each greetd now starts the getty on its own VT once systemd gives up (`monarchy/greetd/30-monarchy-fallback.conf`, `OnFailure=` in `greetd@.service`), so a broken greeter leaves a login prompt. A second boot on 22 December 2026, on `linux-omarchy` 7.3.10, brought up all three without a failure. Still to do: the other boxes; then, once every box has moved, the SDDM removals listed above. No theme root prompt for kids: `omarchy-theme-set-splash` exits for accounts outside wheel, so their theme stays their own, and the login screens and splash wear whichever wheel account's theme changed last.
 3. **Splash and initramfs.** Best done after the unlock moves into the host initramfs (`docs/plans/zfs-boot-and-encryption.md`, step 3), because the splash then has to ask for the passphrase, and the "keyfile in every host image" check below must not apply to images on the ESP. The drop-in, the image check, the HOOKS swap, the removals.
 4. **Boot commands.** Done.
 5. **Docs.** `docs/boot-flow.md`, `docs/monarchy.md`, `docs/monarchy-clashes.md`, `docs/monarchy-install.md`, `README.md`, and the `Exec=` and greeter wording in ADRs 0002 and 0003, once the code they describe has changed.

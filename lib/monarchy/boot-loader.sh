@@ -3,8 +3,8 @@
 # shellcheck disable=SC2154
 #
 # Moves a box from rEFInd and ZFSBootMenu to systemd-boot, one monarchy-update
-# at a time. ADR 0020. Which one a box boots is a fact about the box, in
-# /etc/monarchy/boot-loader. Until it says systemd-boot nothing here runs.
+# at a time. ADR 0020. This is the default. /etc/monarchy/boot-loader is a
+# box's own choice: when it says zfsbootmenu nothing here runs.
 #
 #   trial     systemd-boot is on the ESP and starts once, through BootNext.
 #             rEFInd is still first, so a reset after a failed trial finds it.
@@ -21,8 +21,8 @@ monarchy_boot_loader() {
     local v=""
     [ -f "$MONARCHY_BOOT_FILE" ] && read -r v <"$MONARCHY_BOOT_FILE"
     case "$v" in
-        systemd-boot) echo systemd-boot ;;
-        *) echo zfsbootmenu ;;
+        zfsbootmenu) echo zfsbootmenu ;;
+        *) echo systemd-boot ;;
     esac
 }
 
@@ -135,6 +135,55 @@ monarchy_boot_snapshot() {
     monarchy_changed "took $snap, the way back from ZFSBootMenu's menu"
 }
 
+# mkinitcpio exits 1 when any image had an error, a module missing from one
+# kernel included, and still writes that image. A kernel the NVIDIA driver does
+# not build for would otherwise stop the move with the images half changed.
+# What reaches the ESP is checked by boot-image, not by this.
+monarchy_boot_rebuild() {
+    local stamp base img stale=""
+    stamp=$(mktemp)
+    if ! monarchy_sudo mkinitcpio -P; then
+        for base in "${MONARCHY_MODULES:-/usr/lib/modules}"/*/pkgbase; do
+            [ -r "$base" ] || continue
+            img=${MONARCHY_BOOT_DIR:-/boot}/initramfs-$(cat "$base").img
+            [ "$img" -nt "$stamp" ] || stale="$stale $img"
+        done
+        if [ -n "$stale" ]; then
+            rm -f "$stamp"
+            return 1
+        fi
+        monarchy_warn "mkinitcpio reported errors (see above) but wrote every image"
+    fi
+    rm -f "$stamp"
+}
+
+# HOOKS with Omarchy's omarchy-kms for kms where MODULES loads the NVIDIA
+# driver: kms adds nouveau's firmware, about 107 MiB in every image.
+monarchy_boot_slim_conf() {
+    local conf=$1 dir=${2:-/etc/mkinitcpio.conf.d}
+    # shellcheck disable=SC2016 # expanded by the inner bash
+    bash -c 'source "$1" || exit 1
+        for f in "$2"/*.conf; do [ -f "$f" ] && { source "$f" || exit 1; }; done
+        [[ " ${MODULES[*]} " == *" nvidia "* ]]' _ "$conf" "$dir" || return 1
+    sed -E '/^HOOKS=\(/ s/([( ])kms([ )])/\1omarchy-kms\2/' "$conf"
+}
+
+# Before the space check, which measures the images as they are. The key is
+# still in them, so a box that stops here boots from ZFSBootMenu as before.
+monarchy_boot_slim() {
+    local conf=$MONARCHY_MKINITCPIO_CONF tmp
+    [ -f /etc/initcpio/install/omarchy-kms ] || return 0
+    tmp=$(mktemp)
+    if monarchy_boot_slim_conf "$conf" >"$tmp" && ! cmp -s "$tmp" "$conf"; then
+        monarchy_boot_snapshot
+        monarchy_sudo cp "$tmp" "$conf"
+        monarchy_changed "left nouveau's firmware out of the initramfs; this box uses the NVIDIA driver"
+        monarchy_boot_rebuild \
+            || monarchy_die "mkinitcpio failed; do not reboot before it succeeds. $MONARCHY_ROOT_DATASET@$MONARCHY_BOOT_SNAPSHOT still boots from ZFSBootMenu"
+    fi
+    rm -f "$tmp"
+}
+
 monarchy_boot_images() {
     local conf=$MONARCHY_MKINITCPIO_CONF tmp
     MONARCHY_BOOT_REBUILD=0
@@ -158,7 +207,7 @@ monarchy_boot_images() {
     fi
     rm -f "$tmp"
     if [ "$MONARCHY_BOOT_REBUILD" = 1 ]; then
-        monarchy_sudo mkinitcpio -P \
+        monarchy_boot_rebuild \
             || monarchy_die "mkinitcpio failed; do not reboot before it succeeds. $MONARCHY_ROOT_DATASET@$MONARCHY_BOOT_SNAPSHOT still boots from ZFSBootMenu"
     fi
     monarchy_sudo "$MONARCHY_BOOT_IMAGE" sync
@@ -170,7 +219,8 @@ monarchy_boot_switch() {
         monarchy_warn "systemd-ukify is not installed; still on rEFInd and ZFSBootMenu"
         return 0
     fi
-    # Before anything changes: the pool's images and the ESP agree or neither moves.
+    monarchy_boot_slim
+    # Before the key moves: the pool's images and the ESP agree or neither moves.
     if ! monarchy_sudo "$MONARCHY_BOOT_IMAGE" space; then
         monarchy_warn "the ESP has no room for every kernel; still on the previous boot loader"
         return 0

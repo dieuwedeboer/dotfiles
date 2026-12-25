@@ -7,7 +7,7 @@
 # <vt> is the login screen's console, 1 to 5: Ctrl+Alt+F<vt> shows that
 # person's login screen or their session. Each VT belongs to one account. An
 # account not listed has no login screen of its own and logs in on tty6,
-# which is never a login screen. On a box still on SDDM the file is unused.
+# which is never a login screen. With nobody on 1, the box stays on SDDM.
 #
 # Every account gets Omarchy and the shared games, listed or not.
 #

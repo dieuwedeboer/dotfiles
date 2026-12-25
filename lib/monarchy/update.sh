@@ -262,10 +262,14 @@ monarchy_settings_apply() {
 
 # ---- sddm: the greeter and the lock PAM ---------------------------------
 
-# A box on greetd (lib/monarchy/greetd.sh) runs the greetd half instead. SDDM
-# stays installed there until every box has moved.
+# greetd (lib/monarchy/greetd.sh) unless the box is kept on SDDM. SDDM stays
+# installed either way until every box has moved.
 monarchy_sddm_check() {
     if [ "$(monarchy_display_manager)" = greetd ]; then
+        if [ ! -d "$MONARCHY_GREETER_DIR" ]; then
+            monarchy_log "greetd is not set up yet; apply will switch to it"
+            return 0
+        fi
         monarchy_assert_greetd_runtime
         return 0
     fi
@@ -280,6 +284,8 @@ monarchy_sddm_apply() {
     if [ "$(monarchy_display_manager)" = greetd ]; then
         monarchy_greetd_apply
     else
+        [ "$(monarchy_display_manager_setting)" = sddm ] \
+            || monarchy_warn "nobody has the login screen on F1, so this box stays on SDDM. Run monarchy-user-setup, then monarchy-update"
         monarchy_drop_greetd_instances
         monarchy_keep_sddm
     fi

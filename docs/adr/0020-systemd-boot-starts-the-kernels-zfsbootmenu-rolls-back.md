@@ -4,8 +4,10 @@ Amends ADR 0007: ZFSBootMenu is no longer what boots a box that has moved. It
 is a menu entry. The root is still a ZFS pool, and there is still a way to boot
 an earlier snapshot of it.
 
-A box moves when `/etc/monarchy/boot-loader` says `systemd-boot`. Until then
-rEFInd and ZFSBootMenu boot it as before, and nothing here does anything.
+Every Monarchy box moves. Until 25 December 2026 a box moved only when
+`/etc/monarchy/boot-loader` said `systemd-boot`; now it moves unless that file
+says `zfsbootmenu`. Then rEFInd and ZFSBootMenu boot it as before, and nothing
+here does anything. The file stays for this and any later choice.
 
 ## What a moved box looks like
 
@@ -46,8 +48,8 @@ rEFInd and ZFSBootMenu boot it as before, and nothing here does anything.
 
 ## How a box moves
 
-`echo systemd-boot | sudo tee /etc/monarchy/boot-loader`, then
-`monarchy-update` three times with a reboot after each of the first two:
+`monarchy-update` three times with a reboot after each of the first two. On a
+new box the first `./install.sh` is the first of the three:
 
 1. Takes `<root>@before-systemd-boot`, removes the key from the initramfs,
    publishes the UKIs, and sets systemd-boot to start once. rEFInd stays first,
@@ -65,7 +67,14 @@ nothing is there, is what a firmware that ignores the order should find.
 
 It does not start unless the ESP has room for every kernel's UKI, one more
 beside the one it replaces, and 16 MiB. Three kernels need about 350 MiB on top
-of ZFSBootMenu's images; the ESP is 1022 MiB.
+of ZFSBootMenu's images; the ESP is 1022 MiB. The NVIDIA driver adds about
+170 MiB to a kernel's image, and the `kms` hook would add 107 MiB of nouveau
+firmware on top, so on a box that loads the NVIDIA driver step 1 first swaps
+`kms` for Omarchy's `omarchy-kms`.
+
+systemd-boot goes on the ESP only once a kernel is published there. On
+25 December 2026 a box without room had it with nothing but the memory test and
+ZFSBootMenu behind it, and rEFInd offered it.
 
 The way back from a broken unlock hook is `before-systemd-boot` in
 ZFSBootMenu's menu: its images still have the key inside the encrypted pool, so
