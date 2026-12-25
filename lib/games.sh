@@ -301,7 +301,9 @@ games_ensure_shadercache() {
             if monarchy_sudo test -e "$GAMES_STEAM_SHADERCACHE/${entry##*/}"; then
                 kept=$((kept + 1))
             else
-                monarchy_sudo mv "$entry" "$GAMES_STEAM_SHADERCACHE/" && moved=$((moved + 1))
+                monarchy_sudo mv "$entry" "$GAMES_STEAM_SHADERCACHE/" \
+                    && monarchy_sudo chgrp -hR "$GAMES_GROUP" "$GAMES_STEAM_SHADERCACHE/${entry##*/}" \
+                    && moved=$((moved + 1))
             fi
         done < <(monarchy_sudo find "$src" -mindepth 1 -maxdepth 1 -print0)
         [ "$moved" -eq 0 ] || monarchy_changed "moved $moved game shader cache(s) from $src into $GAMES_STEAM_SHADERCACHE"
