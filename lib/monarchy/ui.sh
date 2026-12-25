@@ -227,7 +227,7 @@ monarchy_ui_morph() {
     printf '\n%s' "$MONARCHY_UI_GREEN"
     printf '%s\n' "${old[@]}"
     printf '%s' "$MONARCHY_UI_OFF"
-    sleep 0.9
+    sleep 0.4
 
     for ((f = 0; f <= 15; f++)); do
         off=0
@@ -258,20 +258,20 @@ monarchy_ui_morph() {
             out+=$'\033['"$((top + r))"';1H'"$line"$'\033[K'
         done
         printf '%s%s' "$out" "$MONARCHY_UI_OFF"
-        sleep 0.05
+        sleep 0.02
     done
-    sleep 0.25
+    sleep 0.12
 
     # The crown: its band lands on the top row, settles, and catches the light.
     printf '\033[%d;11H%s%s%s' "$top" "$MONARCHY_UI_YELLOW" "${new[1]:10:9}" "$MONARCHY_UI_OFF"
-    sleep 0.08
+    sleep 0.04
     monarchy_ui_draw_art "$art" "$top"
-    sleep 0.12
+    sleep 0.06
     printf '\033[%d;11H\033[1;93m%s\033[%d;11H%s%s' "$top" "${new[0]:10:9}" \
         "$((top + 1))" "${new[1]:10:9}" "$MONARCHY_UI_OFF"
-    sleep 0.12
+    sleep 0.06
     monarchy_ui_draw_art "$art" "$top"
-    sleep 0.35
+    sleep 0.17
 }
 
 monarchy_ui_type() {
@@ -279,8 +279,8 @@ monarchy_ui_type() {
     for ((i = 0; i < ${#s}; i++)); do
         printf '%s%s█%s\b' "$MONARCHY_UI_BOLD" "${s:i:1}" "$MONARCHY_UI_OFF"
         case "${s:i:1}" in
-            ,|.) sleep 0.22 ;;
-            *) sleep "0.0$((3 + RANDOM % 5))" ;;
+            ,|.) sleep 0.11 ;;
+            *) sleep "0.0$((15 + RANDOM % 20))" ;;
         esac
     done
 }
