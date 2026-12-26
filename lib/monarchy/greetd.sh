@@ -150,8 +150,15 @@ monarchy_build_greeter() {
         [ "$n" = 1 ] || monarchy_die "Omarchy's Splash.qml has '$f' $n times, expected 1"
     done
     [ "$(tail -n 1 "$src/ui/Splash.qml")" = "}" ] || monarchy_die "Omarchy's Splash.qml does not end with its window"
+    # Until omacom/omarchy#23702 ships. A second handler would be a QML error.
+    local refocus=""
+    if ! grep -q 'onActiveFocusChanged' "$src/ui/Splash.qml"; then
+        n=$(grep -c '^    echoMode: TextInput.Password$' "$src/ui/Splash.qml")
+        [ "$n" = 1 ] || monarchy_die "Omarchy's Splash.qml has its password input $n times, expected 1"
+        refocus='    onActiveFocusChanged: if (!activeFocus \&\& window.visible) Qt.callLater(() => forceActiveFocus())'
+    fi
     {
-        sed '$d' "$src/ui/Splash.qml"
+        sed '$d' "$src/ui/Splash.qml" | sed "${refocus:+s/^    echoMode: TextInput.Password\$/&\n$refocus/}"
         cat <<'QML'
 
   People {
