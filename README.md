@@ -152,6 +152,8 @@ sudo systemctl start sanoid.timer
 
 The old copies keep using space in `/home` until the snapshots taken before the move expire.
 
+To share games on more drives, list their mount points, one per line, in `/etc/monarchy/steam-drives` and run `monarchy-update`. Each player's Steam gets a library on each drive at their next login, with Proton saves kept in their home ([ADR 0021](docs/adr/0021-more-drives-share-games-each-player-keeps-saves.md)).
+
 **Minecraft.** XMCL's data lives in `/games/xmcl` for everyone, with the Microsoft sign-ins shared per box: sign in to each account once and every player has it. Unlike the rest of `/games` it is snapshotted, because worlds cannot be downloaded again ([ADR 0014](docs/adr/0014-minecraft-is-shared-and-snapshotted.md)). The location is enforced; to delete an account's home, run `sudo chattr -i ~/.config/xmcl/root` first.
 
 ## Further reading

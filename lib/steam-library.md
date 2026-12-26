@@ -14,6 +14,11 @@ reads this first.
 - Install records (`appmanifest_<id>.acf`), Proton prefixes and saves stay in
   each player's own home. Records are copied between players through
   `/games/steam/records` by the `monarchy-steam-records` user unit.
+- Other drives may hold more games. `/etc/monarchy/steam-drives` lists them,
+  and each has `<drive>/steam/common` and `<drive>/steam/records`, which work
+  as the ones in `/games/steam` do. Each player's library there is
+  `<drive>/steam/players/<user>`, and its Proton prefixes are in
+  `~/.local/share/monarchy/steam/<drive>/compatdata` (ADR 0021).
 - Several players' Steam may run at once. Each listens on its own port (ADR
   0019), so a game reaches the Steam it was launched from. Files keep whichever player wrote
   them as owner; what matters is that the `games` group can write them. Steam
@@ -50,6 +55,14 @@ reads this first.
   update that way when a game starts, and nothing is broken.
 - **Two players' Steam updated the same tool or game at once.** Signs: the
   same app id updating in two players' logs at the same minute.
+- **Someone moved a game to another drive** while this player's Steam was
+  open. Signs: the game's folder is missing or nearly empty in one `common`
+  and whole in another. Do not reinstall it. Close Steam, run
+  `systemctl --user start monarchy-steam-records`, and open Steam again: the
+  record and the saves move to the drive the game is on.
+- **A drive is missing.** Signs: every game on one drive fails. Check
+  `findmnt <drive>`. If it is not mounted, stop and explain it for whoever
+  administers this machine; do not install the games again elsewhere.
 - **A shared tool was left half-installed** by an update that stopped part
   way. Signs: `SteamLinuxRuntime_*/run: No such file or directory`, or a
   Proton folder holding little more than `files/`. Every game that uses that
@@ -92,7 +105,7 @@ As the player, without root:
   or files stay without group write after it has run), stop and explain what
   is needed for whoever administers this machine.
 - Do not edit or delete anything in another player's home, in
-  `/games/steam/records`, or in `/games/xmcl` (Minecraft).
-- Do not delete saves, Proton prefixes (`steamapps/compatdata`) or anything
+  `/games/steam/records` or a drive's `steam/records`, or in `/games/xmcl` (Minecraft).
+- Do not delete saves, Proton prefixes (any `compatdata`) or anything
   under `steamapps/common/.downloading/<another user>`.
 - Do not close another player's Steam.

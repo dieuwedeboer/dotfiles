@@ -25,6 +25,10 @@
 # its own modes, which override the ACL, so a root timer gives group write
 # back, and each player's Steam updates games in its own hours; see
 # games_ensure_sharing and ADR 0016.
+#
+# Other drives can hold more of the library: each mount point listed in
+# /etc/monarchy/steam-drives gets a shared common of its own and a Steam
+# library per player. See games_ensure_drives and ADR 0021.
 
 GAMES_GROUP=games
 GAMES_ROOT=/games
@@ -49,6 +53,9 @@ GAMES_WATCH_BIN=${GAMES_WATCH_BIN:-/usr/local/lib/monarchy/steam-watch}
 GAMES_WATCH_UNIT=monarchy-steam-watch
 GAMES_AGENT_BIN=${GAMES_AGENT_BIN:-/usr/local/lib/monarchy/steam-agent}
 GAMES_GUIDE=${GAMES_GUIDE:-/usr/local/share/monarchy/steam-library.md}
+GAMES_DRIVES_FILE=${GAMES_DRIVES_FILE:-/etc/monarchy/steam-drives}
+GAMES_LIBRARIES_BIN=${GAMES_LIBRARIES_BIN:-/usr/local/lib/monarchy/steam-libraries}
+GAMES_LIBRARIES_UNIT=monarchy-steam-libraries
 GAMES_PORT_GENERATOR=${GAMES_PORT_GENERATOR:-/etc/systemd/user-environment-generators/60-monarchy-steam-port}
 
 games_dataset() {
@@ -93,22 +100,27 @@ games_ensure_dataset() {
 # common right between applies.
 # Only the paths that are wrong get touched, so a correct tree costs one walk.
 games_ensure_layout() {
-    local dir wrong
+    local dir
     for dir in "$GAMES_ROOT" "$GAMES_ROOT/steam" "$GAMES_STEAM_COMMON" "$GAMES_STEAM_RECORDS"; do
         [ -d "$dir" ] || monarchy_sudo mkdir "$dir"
     done
-    wrong=$(monarchy_sudo find "$GAMES_ROOT" -xdev ! -type l \
+    games_share_tree "$GAMES_ROOT"
+}
+
+games_share_tree() {
+    local root=$1 wrong
+    wrong=$(monarchy_sudo find "$root" -xdev ! -type l \
         \( ! -group "$GAMES_GROUP" -o ! -perm -0060 -o \( -type d ! -perm -2070 \) \) \
         -print | wc -l)
     [ "$wrong" -gt 0 ] || return 0
-    monarchy_sudo find "$GAMES_ROOT" -xdev ! -type l ! -group "$GAMES_GROUP" \
+    monarchy_sudo find "$root" -xdev ! -type l ! -group "$GAMES_GROUP" \
         -exec chgrp "$GAMES_GROUP" {} +
-    monarchy_sudo find "$GAMES_ROOT" -xdev ! -type l ! -perm -0060 \
+    monarchy_sudo find "$root" -xdev ! -type l ! -perm -0060 \
         -exec chmod g+rwX {} +
-    monarchy_sudo find "$GAMES_ROOT" -xdev -type d ! -perm -2070 \
+    monarchy_sudo find "$root" -xdev -type d ! -perm -2070 \
         -exec chmod g+sx {} + \
         -exec setfacl -d -m u::rwx,g::rwx,o::rx {} +
-    monarchy_changed "gave the $GAMES_GROUP group write access to $wrong path(s) under $GAMES_ROOT"
+    monarchy_changed "gave the $GAMES_GROUP group write access to $wrong path(s) under $root"
 }
 
 # Every human account: the shared library is for anyone who sits down at the
@@ -137,22 +149,31 @@ games_ensure_group() {
     done
 }
 
+# With a drive, the unit waits for it. A dead or unplugged drive must not
+# hold up the boot, so such a mount is nofail, which keeps it from being
+# ordered before local-fs.target, and nothing at boot requires it.
 games_mount_unit() {
+    local requires="Requires=zfs-mount.service
+After=zfs-mount.service" options=bind target=local-fs.target
+    if [ -n "${4:-}" ]; then
+        requires="RequiresMountsFor=$4"
+        options=bind,nofail
+        target=multi-user.target
+    fi
     cat <<EOF
 $GAMES_UNIT_MARK
 [Unit]
 Description=$1
-Requires=zfs-mount.service
-After=zfs-mount.service
+$requires
 
 [Mount]
 What=$2
 Where=$3
 Type=none
-Options=bind
+Options=$options
 
 [Install]
-WantedBy=local-fs.target
+WantedBy=$target
 EOF
 }
 
@@ -183,7 +204,7 @@ games_path_has_symlink() {
 # where that already holds files is never mounted over, because the hidden
 # files would still take their space in /home.
 games_ensure_mount() {
-    local user=$1 description=$2 what=$3 where=$4 unit
+    local user=$1 description=$2 what=$3 where=$4 drive=${5:-} unit
     if games_path_has_symlink "$where"; then
         monarchy_skipped "$where contains a symlink; not mounted. Move its contents into $what, replace the symlink with a directory, then re-run (README: Shared game library)"
         return 0
@@ -196,8 +217,8 @@ games_ensure_mount() {
     fi
     games_wanted+=("$unit")
     monarchy_sudo runuser -u "$user" -- mkdir -p "$where"
-    if ! games_mount_unit "$description" "$what" "$where" | monarchy_sudo cmp -s - "$GAMES_UNIT_DIR/$unit"; then
-        games_mount_unit "$description" "$what" "$where" | monarchy_sudo tee "$GAMES_UNIT_DIR/$unit" >/dev/null
+    if ! games_mount_unit "$description" "$what" "$where" "$drive" | monarchy_sudo cmp -s - "$GAMES_UNIT_DIR/$unit"; then
+        games_mount_unit "$description" "$what" "$where" "$drive" | monarchy_sudo tee "$GAMES_UNIT_DIR/$unit" >/dev/null
         games_reload=1
         monarchy_changed "wrote $unit"
     fi
@@ -320,9 +341,101 @@ games_ensure_shadercache() {
     monarchy_changed "linked $where into the common mount"
 }
 
+# The mount points of the extra drives, one per line. Which drives a box has
+# is a fact about the box, so the file is written by hand and never by apply.
+games_drives() {
+    [ -f "$GAMES_DRIVES_FILE" ] || return 0
+    sed -n 's|^[[:space:]]*\(/[^[:space:]]*[^[:space:]/]\)/*[[:space:]]*$|\1|p' "$GAMES_DRIVES_FILE"
+}
+
+# steamapps/<name> as a link, replacing only an empty folder.
+games_ensure_link() {
+    local user=$1 where=$2 target=$3
+    [ "$(monarchy_sudo readlink "$where" 2>/dev/null)" = "$target" ] && return 0
+    if monarchy_sudo test -L "$where" \
+        || { monarchy_sudo test -e "$where" && ! monarchy_sudo rmdir "$where" 2>/dev/null; }; then
+        monarchy_skipped "$where is in the way of a link to $target; move it with Steam closed, then re-run"
+        return 0
+    fi
+    monarchy_sudo runuser -u "$user" -- ln -sT "$target" "$where"
+    monarchy_changed "linked $where to $target"
+}
+
+# <drive>/steam holds what /games/steam does, common and records, plus one
+# Steam library per player under players/<user>. The library sits on the
+# drive so Steam reads the drive's free space, and only its common is shared.
+#
+# Proton prefixes hold saves, so they stay in the player's home, where they
+# are encrypted and snapshotted. Each drive has its own folder there: Steam
+# moves a game's prefix along with the game, and with one folder behind two
+# libraries it would copy the prefix onto itself and then delete it.
+games_ensure_drive() {
+    local drive=$1 user home library steamapps prefixes dir
+    shift
+    local root=$drive/steam
+    # Passing through is enough: what else is on the drive stays unlisted.
+    if [ -z "$(monarchy_sudo find "$drive" -maxdepth 0 -perm -0001)" ] \
+        && ! monarchy_sudo getfacl -cp "$drive" | grep -q "^group:$GAMES_GROUP:..x"; then
+        monarchy_sudo setfacl -m "g:$GAMES_GROUP:--x" "$drive" || return 0
+        monarchy_changed "let the $GAMES_GROUP group pass through $drive"
+    fi
+    for dir in "$root" "$root/players"; do
+        [ -d "$dir" ] || monarchy_sudo install -d -o root -g root -m 755 "$dir"
+    done
+    if ! monarchy_sudo setfacl -d -m u::rwx,g::rwx,o::rx "$root" 2>/dev/null; then
+        monarchy_skipped "$drive does not take ACLs; no shared Steam games there"
+        return 0
+    fi
+    monarchy_sudo setfacl -k "$root"
+    for dir in "$root/common" "$root/records" "$root/common/.downloading" "$root/common/.shadercache"; do
+        [ -d "$dir" ] || monarchy_sudo install -d -g "$GAMES_GROUP" -m 2775 "$dir"
+        monarchy_sudo setfacl -d -m u::rwx,g::rwx,o::rx "$dir"
+    done
+    games_share_tree "$root/common"
+    games_share_tree "$root/records"
+
+    for user in "$@"; do
+        home=$(getent passwd "$user" | cut -d: -f6)
+        [ -d "$home" ] || continue
+        library=$root/players/$user
+        steamapps=$library/steamapps
+        prefixes=$home/.local/share/monarchy/steam/$(systemd-escape --path "$drive")/compatdata
+        if ! monarchy_sudo test -d "$steamapps"; then
+            monarchy_sudo install -d -o "$user" -g "$(id -gn "$user")" -m 700 "$library" "$steamapps"
+            monarchy_changed "created $library"
+        fi
+        [ -d "$root/common/.downloading/$user" ] \
+            || monarchy_sudo install -d -o "$user" -g "$GAMES_GROUP" -m 2775 "$root/common/.downloading/$user"
+        monarchy_sudo runuser -u "$user" -- mkdir -p "$prefixes"
+        games_ensure_mount "$user" "Shared Steam game files on $drive" "$root/common" "$steamapps/common" "$drive"
+        games_ensure_link "$user" "$steamapps/downloading" "common/.downloading/$user"
+        games_ensure_link "$user" "$steamapps/shadercache" common/.shadercache
+        games_ensure_link "$user" "$steamapps/compatdata" "$prefixes"
+    done
+}
+
+# A drive that is listed but not mounted keeps its units, so it comes back
+# with its games. Taking a drive off the list retires them.
+games_ensure_drives() {
+    local drive user
+    local -a drives
+    mapfile -t drives < <(games_drives)
+    for drive in "${drives[@]}"; do
+        if mountpoint -q "$drive"; then
+            games_ensure_drive "$drive" "$@"
+            continue
+        fi
+        monarchy_skipped "$drive is not mounted; its shared Steam games are left as they are"
+        for user in "$@"; do
+            games_kept+=("$(systemd-escape --path --suffix=mount "$drive/steam/players/$user/steamapps/common")")
+        done
+    done
+}
+
 games_ensure_mounts() {
     local user home steamapps path unit
     games_wanted=()
+    games_kept=()
     games_reload=0
     for user in "$@"; do
         home=$(getent passwd "$user" | cut -d: -f6)
@@ -339,6 +452,7 @@ games_ensure_mounts() {
                 ;;
         esac
     done
+    games_ensure_drives "$@"
     if [ -d "$GAMES_STEAM_OLD_DOWNLOADING" ]; then
         monarchy_sudo rmdir "$GAMES_STEAM_OLD_DOWNLOADING" 2>/dev/null \
             && monarchy_changed "removed the empty $GAMES_STEAM_OLD_DOWNLOADING"
@@ -348,7 +462,7 @@ games_ensure_mounts() {
         [ -f "$path" ] || continue
         head -n 1 "$path" | grep -qxF "$GAMES_UNIT_MARK" || continue
         unit=${path##*/}
-        case " ${games_wanted[*]} " in
+        case " ${games_wanted[*]} ${games_kept[*]} " in
             *" $unit "*) continue ;;
         esac
         monarchy_sudo systemctl disable --now "$unit" 2>/dev/null || true
@@ -392,6 +506,7 @@ EOF
 }
 
 games_records_path() {
+    local drive
     cat <<EOF
 $GAMES_UNIT_MARK
 [Unit]
@@ -399,6 +514,11 @@ Description=Share Steam install records when they change
 
 [Path]
 PathChanged=%h/.local/share/Steam/steamapps
+EOF
+    while read -r drive; do
+        printf 'PathChanged=%s/steam/players/%%u/steamapps\n' "$drive"
+    done < <(games_drives)
+    cat <<EOF
 Unit=$GAMES_RECORDS_UNIT.service
 
 [Install]
@@ -492,7 +612,11 @@ games_ensure_fixups() {
     [ -z "$out" ] || monarchy_changed "${out//$'\n'/; }"
 }
 
+# Only /games is required: with a drive missing, its folder is not there and
+# the walk moves on to the next.
 games_groupwrite_service() {
+    local commons
+    commons=$(games_commons | paste -sd ' ')
     cat <<EOF
 $GAMES_UNIT_MARK
 [Unit]
@@ -501,7 +625,7 @@ RequiresMountsFor=$GAMES_STEAM_COMMON
 
 [Service]
 Type=oneshot
-ExecStart=$GAMES_GROUPWRITE_BIN $GAMES_STEAM_COMMON
+ExecStart=$GAMES_GROUPWRITE_BIN $commons
 Nice=19
 IOSchedulingClass=idle
 EOF
@@ -526,6 +650,11 @@ WantedBy=timers.target
 EOF
 }
 
+games_commons() {
+    printf '%s\n' "$GAMES_STEAM_COMMON"
+    games_drives | sed 's|$|/steam/common|'
+}
+
 games_window_service() {
     cat <<EOF
 $GAMES_UNIT_MARK
@@ -536,6 +665,23 @@ Before=graphical-session.target
 [Service]
 Type=oneshot
 ExecStart=$GAMES_WINDOW_BIN
+
+[Install]
+WantedBy=graphical-session-pre.target
+EOF
+}
+
+# Before the records: they are only placed in libraries Steam knows about.
+games_libraries_service() {
+    cat <<EOF
+$GAMES_UNIT_MARK
+[Unit]
+Description=Add the shared drives to this player's Steam
+Before=graphical-session.target $GAMES_RECORDS_UNIT.service
+
+[Service]
+Type=oneshot
+ExecStart=$GAMES_LIBRARIES_BIN
 
 [Install]
 WantedBy=graphical-session-pre.target
@@ -601,9 +747,12 @@ games_enable_global() {
 # default coding agent. Nobody's Steam is closed or blocked. ADR 0016.
 games_ensure_sharing() {
     local pair mode src dest unit reload=0 out
+    local -a commons
+    mapfile -t commons < <(games_commons)
     for pair in \
         "755 steam-groupwrite.py $GAMES_GROUPWRITE_BIN" \
         "755 steam-window.py $GAMES_WINDOW_BIN" \
+        "755 steam-libraries.py $GAMES_LIBRARIES_BIN" \
         "755 steam-watch.sh $GAMES_WATCH_BIN" \
         "755 steam-agent.sh $GAMES_AGENT_BIN" \
         "644 steam-library.md $GAMES_GUIDE"; do
@@ -628,18 +777,18 @@ games_ensure_sharing() {
         monarchy_sudo systemctl restart "$GAMES_GROUPWRITE_UNIT.timer" || return 1
     fi
 
-    for unit in "$GAMES_WINDOW_UNIT" "$GAMES_WATCH_UNIT"; do
+    for unit in "$GAMES_WINDOW_UNIT" "$GAMES_LIBRARIES_UNIT" "$GAMES_WATCH_UNIT"; do
         if "games_${unit#monarchy-steam-}_service" | games_install 644 "$GAMES_USER_UNIT_DIR/$unit.service"; then
             monarchy_changed "wrote $unit.service; it runs from each player's next login"
         fi
         games_enable_global "$unit.service" || return 1
     done
 
-    out=$(monarchy_sudo "$GAMES_GROUPWRITE_BIN" "$GAMES_STEAM_COMMON") || {
-        monarchy_skipped "group write could not be restored on part of $GAMES_STEAM_COMMON"
+    out=$(monarchy_sudo "$GAMES_GROUPWRITE_BIN" "${commons[@]}") || {
+        monarchy_skipped "group write could not be restored on part of ${commons[*]}"
         return 0
     }
-    [ -z "$out" ] || monarchy_changed "$out"
+    [ -z "$out" ] || monarchy_changed "${out//$'\n'/; }"
 }
 
 # Every Steam client listens on 127.0.0.1:57343, and a game connects there to

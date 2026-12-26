@@ -20,7 +20,7 @@ import os
 import stat
 import sys
 
-COMMON = sys.argv[1] if len(sys.argv) > 1 else "/games/steam/common"
+COMMONS = sys.argv[1:] or ["/games/steam/common"]
 OPEN_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC | os.O_NOCTTY
 
 
@@ -52,9 +52,9 @@ def fix(dir_fd, name, dev):
     return 1
 
 
-def main():
+def share(common):
     try:
-        top = os.open(COMMON, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        top = os.open(common, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
     except FileNotFoundError:
         return 0
     dev = os.fstat(top).st_dev
@@ -73,8 +73,12 @@ def main():
     finally:
         os.close(top)
     if changed:
-        print(f"gave group write to {changed} path(s) in {COMMON}")
+        print(f"gave group write to {changed} path(s) in {common}")
     return 1 if errors else 0
+
+
+def main():
+    return max([share(common) for common in COMMONS])
 
 
 if __name__ == "__main__":
