@@ -289,6 +289,7 @@ monarchy_sddm_apply() {
         monarchy_drop_greetd_instances
         monarchy_keep_sddm
     fi
+    monarchy_install_sunshine_follow
     monarchy_apply_lock
 }
 

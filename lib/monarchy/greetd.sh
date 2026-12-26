@@ -249,6 +249,32 @@ monarchy_install_greetd_configs() {
     return 0
 }
 
+monarchy_install_sunshine_follow() {
+    local row mode src dest changed=0 key=/var/lib/sunshine/credentials/cakey.pem
+    monarchy_pkg_installed sunshine || return 0
+    for row in \
+        "755 $monarchy_lib_dir/sunshine-follow.sh /usr/local/lib/monarchy/sunshine-follow" \
+        "644 $MONARCHY_MISC/sunshine/monarchy-sunshine-follow.service /etc/systemd/user/monarchy-sunshine-follow.service" \
+        "644 $MONARCHY_MISC/sunshine/20-monarchy.conf /etc/systemd/user/app-dev.lizardbyte.app.Sunshine.service.d/20-monarchy.conf"; do
+        read -r mode src dest <<<"$row"
+        [ -f "$src" ] || monarchy_die "missing $src"
+        monarchy_install_if_changed "$mode" "$src" "$dest" && changed=1
+    done
+    # Sunshine writes its key 0600, so in a folder people share it would start
+    # only for whoever signed in first.
+    if [ "$(monarchy_sudo stat -c %a "$key" 2>/dev/null)" = 600 ]; then
+        monarchy_sudo chmod 640 "$key"
+        monarchy_changed "let everyone sharing $key read it"
+    fi
+    command -v systemctl >/dev/null 2>&1 || return 0
+    if [ "$(systemctl --global is-enabled monarchy-sunshine-follow.service 2>/dev/null)" != enabled ]; then
+        monarchy_sudo systemctl --global enable \
+            app-dev.lizardbyte.app.Sunshine.service monarchy-sunshine-follow.service
+        changed=1
+    fi
+    [ "$changed" = 0 ] || monarchy_changed "Sunshine follows whoever is on screen, from each person's next login"
+}
+
 # Units take effect at the next boot. Nothing running is stopped, as
 # Omarchy's own switch does it: this session keeps working until then.
 monarchy_enable_greetd_units() {

@@ -1,0 +1,14 @@
+# /etc/systemd/user/monarchy-sunshine-follow.service
+[Unit]
+Description=Hand Sunshine to whoever is on screen
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionUser=!@system
+
+[Service]
+ExecStart=/usr/local/lib/monarchy/sunshine-follow
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target
